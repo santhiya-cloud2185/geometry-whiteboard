@@ -6,10 +6,14 @@ import { createWhiteboardEngine } from '@/lib/whiteboard/engineAdapter';
 import { TopToolbar } from '@/components/whiteboard/TopToolbar';
 import { LeftToolbar } from '@/components/whiteboard/LeftToolbar';
 import { WhiteboardCanvas } from '@/components/whiteboard/WhiteboardCanvas';
-import { FloatingStylePanel } from '@/components/whiteboard/FloatingStylePanel';
 import { SelectionStyleBar } from '@/components/whiteboard/SelectionStyleBar';
 import { CanvasSettingsPopover } from '@/components/whiteboard/CanvasSettingsPopover';
 import { ClearCanvasDialog } from '@/components/whiteboard/ClearCanvasDialog';
+import { ExportPngDialog } from '@/components/whiteboard/ExportPngDialog';
+import {
+  savePngWithFilePicker,
+  triggerFallbackPngDownload,
+} from '@/lib/whiteboard/exportPng';
 import type {
   CanvasBackgroundType,
   ShapeVariant,
@@ -50,12 +54,15 @@ export function WhiteboardWorkspace() {
   const [activeShape, setActiveShape] = useState<ShapeVariant>('triangle');
   const [styleSettings, setStyleSettings] =
     useState<ToolStyleSettings>(DEFAULT_TOOL_STYLE);
-  const [background, setBackground] = useState<CanvasBackgroundType>('graph');
+  const [background, setBackground] = useState<CanvasBackgroundType>('plain');
 
-  const [isStylePanelOpen, setIsStylePanelOpen] = useState(true);
+  const [isStylePanelOpen, setIsStylePanelOpen] = useState(false);
   const [isShapesMenuOpen, setIsShapesMenuOpen] = useState(false);
   const [isCanvasSettingsOpen, setIsCanvasSettingsOpen] = useState(false);
   const [isClearDialogOpen, setIsClearDialogOpen] = useState(false);
+  const [pendingExportDataUrl, setPendingExportDataUrl] = useState<string | null>(
+    null
+  );
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [hasSelection, setHasSelection] = useState(false);
   const [historyState, setHistoryState] = useState<WhiteboardHistoryState>(() =>
@@ -124,25 +131,51 @@ export function WhiteboardWorkspace() {
     setHistoryState(engine.getHistoryState());
   }, [engine]);
 
-  const handleExport = useCallback(() => {
+  const defaultExportFilename = `geometry-whiteboard-${background}.png`;
+
+  const handleExport = useCallback(async () => {
     const dataUrl = engine.exportAsPng(background);
     if (!dataUrl) {
       showNotice('Canvas is not ready to export yet');
       return;
     }
 
-    const link = document.createElement('a');
-    link.href = dataUrl;
-    link.download = `geometry-whiteboard-${background}.png`;
-    link.click();
-    showNotice('Exported whiteboard PNG');
-  }, [background, engine, showNotice]);
+    try {
+      const result = await savePngWithFilePicker(dataUrl, defaultExportFilename);
+      if (result.status === 'saved') {
+        showNotice(`Exported ${result.filename}`);
+        return;
+      }
+      if (result.status === 'cancelled') {
+        return;
+      }
+      setPendingExportDataUrl(dataUrl);
+    } catch {
+      showNotice('Could not save exported PNG');
+    }
+  }, [background, defaultExportFilename, engine, showNotice]);
+
+  const handleConfirmFallbackExport = useCallback(
+    (filename: string) => {
+      if (!pendingExportDataUrl) {
+        return;
+      }
+      const savedName = triggerFallbackPngDownload(
+        pendingExportDataUrl,
+        filename
+      );
+      setPendingExportDataUrl(null);
+      showNotice(`Exported ${savedName}`);
+    },
+    [pendingExportDataUrl, showNotice]
+  );
 
   const handleSelectTool = useCallback(
     (tool: WhiteboardTool) => {
       if (tool === 'image') {
         setIsShapesMenuOpen(false);
         setIsCanvasSettingsOpen(false);
+        setIsStylePanelOpen(false);
         fileInputRef.current?.click();
         return;
       }
@@ -150,12 +183,14 @@ export function WhiteboardWorkspace() {
       if (tool === 'clear-canvas') {
         setIsShapesMenuOpen(false);
         setIsCanvasSettingsOpen(false);
+        setIsStylePanelOpen(false);
         setIsClearDialogOpen(true);
         return;
       }
 
       if (tool === 'canvas-settings') {
         setIsShapesMenuOpen(false);
+        setIsStylePanelOpen(false);
         setIsCanvasSettingsOpen((prev) => !prev);
         return;
       }
@@ -170,9 +205,17 @@ export function WhiteboardWorkspace() {
         return;
       }
 
+      if (tool === 'pen') {
+        setIsShapesMenuOpen(false);
+        setIsCanvasSettingsOpen(false);
+        setIsStylePanelOpen((prev) => (activeTool === 'pen' ? !prev : true));
+        setActiveTool('pen');
+        return;
+      }
+
       setIsShapesMenuOpen(false);
       setIsCanvasSettingsOpen(false);
-      setIsStylePanelOpen(tool === 'pen');
+      setIsStylePanelOpen(false);
       setActiveTool(tool);
     },
     [activeTool]
@@ -252,12 +295,17 @@ export function WhiteboardWorkspace() {
       }
 
       if (event.key === 'Escape') {
+        if (pendingExportDataUrl) {
+          setPendingExportDataUrl(null);
+          return;
+        }
         if (isClearDialogOpen) {
           setIsClearDialogOpen(false);
           return;
         }
         setIsShapesMenuOpen(false);
         setIsCanvasSettingsOpen(false);
+        setIsStylePanelOpen(false);
         if (isInstrumentTool(activeTool)) {
           setActiveTool('select');
         }
@@ -316,6 +364,7 @@ export function WhiteboardWorkspace() {
     handleSelectTool,
     handleUndo,
     isClearDialogOpen,
+    pendingExportDataUrl,
   ]);
 
   return (
@@ -336,10 +385,14 @@ export function WhiteboardWorkspace() {
         <LeftToolbar
           activeTool={activeTool}
           activeShape={activeShape}
+          isStylePanelOpen={isStylePanelOpen}
           isShapesMenuOpen={isShapesMenuOpen}
           isCanvasSettingsOpen={isCanvasSettingsOpen}
+          styleSettings={styleSettings}
           onSelectTool={handleSelectTool}
           onSelectShape={handleSelectShape}
+          onChangeStyle={handleChangeStyle}
+          onCloseStylePanel={() => setIsStylePanelOpen(false)}
         />
 
         <main className="relative flex min-w-0 flex-1 overflow-hidden">
@@ -353,6 +406,7 @@ export function WhiteboardWorkspace() {
             onCanvasInteract={() => {
               setIsShapesMenuOpen(false);
               setIsCanvasSettingsOpen(false);
+              setIsStylePanelOpen(false);
             }}
             onExitInstrument={() => setActiveTool('select')}
           />
@@ -362,15 +416,6 @@ export function WhiteboardWorkspace() {
             styleSettings={styleSettings}
             onChangeStyle={handleChangeStyle}
             onDeleteSelected={handleDeleteSelected}
-          />
-
-          <FloatingStylePanel
-            isOpen={activeTool === 'pen' && isStylePanelOpen}
-            activeTool={activeTool}
-            activeShape={activeShape}
-            styleSettings={styleSettings}
-            onChangeStyle={handleChangeStyle}
-            onClose={() => setIsStylePanelOpen(false)}
           />
 
           <CanvasSettingsPopover
@@ -386,6 +431,14 @@ export function WhiteboardWorkspace() {
         isOpen={isClearDialogOpen}
         onCancel={() => setIsClearDialogOpen(false)}
         onConfirm={handleConfirmClearCanvas}
+      />
+
+      <ExportPngDialog
+        isOpen={Boolean(pendingExportDataUrl)}
+        defaultFilename={defaultExportFilename}
+        previewDataUrl={pendingExportDataUrl}
+        onCancel={() => setPendingExportDataUrl(null)}
+        onConfirm={handleConfirmFallbackExport}
       />
 
       {/* Hidden file picker for Image Insertion tool */}

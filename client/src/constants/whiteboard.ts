@@ -144,8 +144,8 @@ export const BACKGROUND_OPTIONS: Array<{
 }> = [
   {
     id: 'plain',
-    label: 'Plain',
-    description: 'Clean blank surface for uncluttered diagrams',
+    label: 'Plain White',
+    description: 'Clean blank white surface for uncluttered diagrams',
   },
   {
     id: 'dotted',

@@ -120,8 +120,8 @@ export function WhiteboardCanvas({
 
   const eraserDiameter = getEraserDiameter(styleSettings.strokeWidth);
 
-  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (activeTool !== 'eraser' || e.pointerType === 'touch') {
+  const updateEraserCursor = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (activeTool !== 'eraser') {
       return;
     }
     const container = containerRef.current;
@@ -135,16 +135,39 @@ export function WhiteboardCanvas({
     });
   };
 
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    updateEraserCursor(e);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (activeTool !== 'eraser') {
+      return;
+    }
+    if (e.pointerType === 'touch' && e.buttons === 0) {
+      return;
+    }
+    updateEraserCursor(e);
+  };
+
+  const handlePointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'touch') {
+      setEraserCursorPos(null);
+    }
+  };
+
   return (
     <div
       ref={containerRef}
+      onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerEnd}
+      onPointerCancel={handlePointerEnd}
       onPointerLeave={() => setEraserCursorPos(null)}
       className={`relative h-full w-full flex-1 overflow-hidden ${getBackgroundClass(background)}`}
     >
       {/* Interactive Fabric.js Canvas Host (isolated from React overlay siblings) */}
       <div
-        className="absolute inset-0"
+        className="absolute inset-0 touch-none"
         onPointerDownCapture={onCanvasInteract}
       >
         <canvas

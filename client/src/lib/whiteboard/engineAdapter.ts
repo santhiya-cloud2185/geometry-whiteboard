@@ -8,13 +8,13 @@ import {
   Path,
   PencilBrush,
   Point,
-  util,
   type TPointerEventInfo,
 } from 'fabric';
 import {
   DEFAULT_TOOL_STYLE,
   getEraserDiameter,
 } from '@/constants/whiteboard';
+import { applyPartialEraseOnCanvas } from '@/lib/whiteboard/partialEraser';
 import {
   applyStyleToFabricObject,
   createDrawingShape,
@@ -203,12 +203,13 @@ export class FabricWhiteboardEngine implements WhiteboardEngineAdapter {
   private activeTool: WhiteboardTool = 'pen';
   private activeShape: ShapeVariant = 'triangle';
   private style: ToolStyleSettings = { ...DEFAULT_TOOL_STYLE };
-  private background: CanvasBackgroundType = 'graph';
+  private background: CanvasBackgroundType = 'plain';
 
   private startPoint: Point | null = null;
   private drawingShape: FabricObject | null = null;
   private isErasing = false;
   private erasedDuringGesture = false;
+  private lastEraserPoint: Point | null = null;
   private windowPointerListenersAttached = false;
 
   private readonly liveOverlayObjects = new Map<string, FabricObject>();
@@ -700,6 +701,7 @@ export class FabricWhiteboardEngine implements WhiteboardEngineAdapter {
     if (this.activeTool === 'eraser') {
       this.isErasing = true;
       this.erasedDuringGesture = false;
+      this.lastEraserPoint = opt.scenePoint;
       this.eraseAtEvent(opt);
       this.attachWindowPointerListeners();
       return;
@@ -783,62 +785,25 @@ export class FabricWhiteboardEngine implements WhiteboardEngineAdapter {
     }
 
     const eraserRadius = getEraserDiameter(this.style.strokeWidth) / 2;
-    const hitTargets = new Set<FabricObject>();
+    const currentPoint = opt.scenePoint;
+    const prevPoint = this.lastEraserPoint ?? currentPoint;
+    this.lastEraserPoint = currentPoint;
 
-    const { target } = canvas.findTarget(opt.e);
-    if (target) {
-      hitTargets.add(target);
+    const changed = applyPartialEraseOnCanvas(
+      canvas,
+      {
+        a: prevPoint,
+        b: currentPoint,
+        radius: eraserRadius,
+      },
+      false,
+      true
+    );
+
+    if (changed) {
+      this.erasedDuringGesture = true;
+      canvas.requestRenderAll();
     }
-
-    // Check additional objects intersected by the circular eraser perimeter
-    const center = opt.scenePoint;
-    const sampleAngles = [0, Math.PI / 4, Math.PI / 2, (3 * Math.PI) / 4, Math.PI, (5 * Math.PI) / 4, (3 * Math.PI) / 2, (7 * Math.PI) / 4];
-    const samplePoints = [
-      center,
-      ...sampleAngles.map(
-        (angle) =>
-          new Point(
-            center.x + eraserRadius * 0.72 * Math.cos(angle),
-            center.y + eraserRadius * 0.72 * Math.sin(angle)
-          )
-      ),
-    ];
-
-    const objects = [...canvas.getObjects()];
-    for (const obj of objects) {
-      if (hitTargets.has(obj)) {
-        continue;
-      }
-
-      const rect = obj.getBoundingRect();
-      const intersects =
-        center.x + eraserRadius >= rect.left &&
-        center.x - eraserRadius <= rect.left + rect.width &&
-        center.y + eraserRadius >= rect.top &&
-        center.y - eraserRadius <= rect.top + rect.height;
-
-      if (!intersects) {
-        continue;
-      }
-
-      for (const sample of samplePoints) {
-        const vp = util.transformPoint(sample, canvas.viewportTransform);
-        if (!canvas.isTargetTransparent(obj, vp.x, vp.y)) {
-          hitTargets.add(obj);
-          break;
-        }
-      }
-    }
-
-    if (hitTargets.size === 0) {
-      return;
-    }
-
-    for (const hit of hitTargets) {
-      canvas.remove(hit);
-    }
-    this.erasedDuringGesture = true;
-    canvas.requestRenderAll();
   }
 
   private finishActiveInteraction(): void {
@@ -919,6 +884,7 @@ export class FabricWhiteboardEngine implements WhiteboardEngineAdapter {
       const hadErased = this.erasedDuringGesture;
       this.isErasing = false;
       this.erasedDuringGesture = false;
+      this.lastEraserPoint = null;
       if (hadErased) {
         this.commitHistorySnapshot();
       }
@@ -937,6 +903,7 @@ export class FabricWhiteboardEngine implements WhiteboardEngineAdapter {
     this.startPoint = null;
     this.isErasing = false;
     this.erasedDuringGesture = false;
+    this.lastEraserPoint = null;
   }
 
   private syncToolMode(): void {

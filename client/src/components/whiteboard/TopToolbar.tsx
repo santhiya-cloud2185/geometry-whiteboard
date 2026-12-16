@@ -76,7 +76,7 @@ export function TopToolbar({
         <button
           type="button"
           onClick={onExport}
-          title="Download canvas as PNG"
+          title="Export whiteboard as PNG"
           aria-label="Export whiteboard as PNG"
           className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-indigo-600 px-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-700 active:bg-indigo-800 sm:px-3.5"
         >

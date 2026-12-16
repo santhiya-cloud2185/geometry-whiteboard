@@ -2,31 +2,24 @@
 
 import {
   FILL_COLOR_SWATCHES,
-  LEFT_TOOLBAR_ITEMS,
   STROKE_COLOR_SWATCHES,
   THICKNESS_PRESETS,
 } from '@/constants/whiteboard';
 import { CloseIcon } from '@/components/whiteboard/WhiteboardIcons';
-import type {
-  ShapeVariant,
-  ToolStyleSettings,
-  WhiteboardTool,
-} from '@/types/whiteboard';
+import type { ToolStyleSettings } from '@/types/whiteboard';
 
 interface FloatingStylePanelProps {
   isOpen: boolean;
-  activeTool: WhiteboardTool;
-  activeShape: ShapeVariant;
   styleSettings: ToolStyleSettings;
+  anchorTop?: number;
   onChangeStyle: (next: Partial<ToolStyleSettings>) => void;
   onClose: () => void;
 }
 
 export function FloatingStylePanel({
   isOpen,
-  activeTool,
-  activeShape,
   styleSettings,
+  anchorTop = 54,
   onChangeStyle,
   onClose,
 }: FloatingStylePanelProps) {
@@ -34,73 +27,59 @@ export function FloatingStylePanel({
     return null;
   }
 
-  const activeToolDef = LEFT_TOOLBAR_ITEMS.find(
-    (item) => item.id === activeTool
-  );
-  const toolLabel =
-    activeTool === 'shapes'
-      ? `Shapes · ${activeShape.charAt(0).toUpperCase()}${activeShape.slice(1)}`
-      : activeToolDef?.label ?? 'Tool';
-
   return (
     <section
-      aria-label="Tool style settings"
-      className="absolute top-3 right-3 z-20 w-[calc(100%-1.5rem)] max-w-68 rounded-2xl border border-slate-200/90 bg-white/95 p-4 shadow-xl shadow-slate-900/10 backdrop-blur-md sm:top-4 sm:right-4 sm:w-68"
+      aria-label="Pen style options"
+      style={{ top: `${anchorTop}px` }}
+      className="absolute left-full z-40 ml-2.5 max-h-[calc(100dvh-5rem)] w-68 max-w-[calc(100vw-5rem)] overflow-y-auto rounded-2xl border border-slate-200/90 bg-white/95 p-3.5 shadow-xl shadow-slate-900/10 backdrop-blur-md"
     >
-      {/* Panel Header */}
-      <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
-        <div>
-          <p className="text-[11px] font-semibold tracking-wider text-indigo-600 uppercase">
-            Tool Settings
-          </p>
-          <h2 className="text-sm font-semibold text-slate-900">{toolLabel}</h2>
+      {/* Live Preview Strip & Close */}
+      <div className="flex items-center gap-2">
+        <div className="flex flex-1 items-center justify-between rounded-xl border border-slate-200/80 bg-slate-50/80 px-3 py-2">
+          <div className="flex items-center gap-2.5">
+            <span
+              aria-hidden="true"
+              className="flex h-6 w-6 items-center justify-center rounded-lg border border-slate-200 bg-white"
+            >
+              <span
+                className="h-3.5 w-3.5 rounded-sm"
+                style={{
+                  backgroundColor:
+                    styleSettings.fillColor === 'transparent'
+                      ? 'transparent'
+                      : styleSettings.fillColor,
+                  border: `2px solid ${styleSettings.strokeColor}`,
+                }}
+              />
+            </span>
+            <div className="flex h-5 w-16 items-center">
+              <div
+                className="w-full rounded-full"
+                style={{
+                  height: `${Math.min(Math.max(styleSettings.strokeWidth, 1), 16)}px`,
+                  backgroundColor: styleSettings.strokeColor,
+                }}
+              />
+            </div>
+          </div>
+          <span className="text-xs font-medium tabular-nums text-slate-600">
+            {styleSettings.strokeWidth}px
+          </span>
         </div>
+
         <button
           type="button"
           onClick={onClose}
           aria-label="Close style panel"
           title="Hide style panel"
-          className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
         >
           <CloseIcon className="h-4 w-4" />
         </button>
       </div>
 
-      {/* Live Preview Strip */}
-      <div className="mt-3 flex items-center justify-between rounded-xl border border-slate-200/80 bg-slate-50/80 px-3 py-2.5">
-        <div className="flex items-center gap-2.5">
-          <span
-            aria-hidden="true"
-            className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white"
-          >
-            <span
-              className="h-4 w-4 rounded-sm"
-              style={{
-                backgroundColor:
-                  styleSettings.fillColor === 'transparent'
-                    ? 'transparent'
-                    : styleSettings.fillColor,
-                border: `2px solid ${styleSettings.strokeColor}`,
-              }}
-            />
-          </span>
-          <div className="h-6 w-20 flex items-center">
-            <div
-              className="w-full rounded-full"
-              style={{
-                height: `${Math.min(Math.max(styleSettings.strokeWidth, 1), 16)}px`,
-                backgroundColor: styleSettings.strokeColor,
-              }}
-            />
-          </div>
-        </div>
-        <span className="text-xs font-medium tabular-nums text-slate-600">
-          {styleSettings.strokeWidth}px
-        </span>
-      </div>
-
       {/* Stroke Color */}
-      <div className="mt-4">
+      <div className="mt-3.5">
         <div className="flex items-center justify-between">
           <label
             htmlFor="stroke-color-picker"
@@ -150,7 +129,7 @@ export function FloatingStylePanel({
       </div>
 
       {/* Fill Color */}
-      <div className="mt-4">
+      <div className="mt-3.5">
         <div className="flex items-center justify-between">
           <label
             htmlFor="fill-color-picker"
@@ -219,7 +198,7 @@ export function FloatingStylePanel({
       </div>
 
       {/* Stroke Thickness */}
-      <div className="mt-4">
+      <div className="mt-3.5">
         <div className="flex items-center justify-between">
           <label
             htmlFor="stroke-thickness-range"
