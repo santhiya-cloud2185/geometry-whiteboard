@@ -1,5 +1,5 @@
 import type { SVGProps } from 'react';
-import type { ShapeVariant, WhiteboardTool } from '@/types/whiteboard';
+import type { WhiteboardTool } from '@/types/whiteboard';
 
 type IconProps = SVGProps<SVGSVGElement>;
 
@@ -295,6 +295,49 @@ export function ProtractorToolIcon(props: IconProps) {
   );
 }
 
+export function SetSquareToolIcon(props: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...props}
+    >
+      <path d="M4 20V4l16 16H4z" />
+      <path d="M8 16v-5.5L13.5 16H8z" />
+      <path d="M4 12h1.5" />
+      <path d="M4 16h1.5" />
+      <path d="M8 20v-1.5" />
+      <path d="M12 20v-1.5" />
+    </svg>
+  );
+}
+
+export function TrashIcon(props: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...props}
+    >
+      <path d="M4 7h16" />
+      <path d="M9 7V4.5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1V7" />
+      <path d="M6.5 7l1 12a1.5 1.5 0 0 0 1.5 1.5h6a1.5 1.5 0 0 0 1.5-1.5l1-12" />
+      <path d="M10 11v5" />
+      <path d="M14 11v5" />
+    </svg>
+  );
+}
+
 export function ImageToolIcon(props: IconProps) {
   return (
     <svg
@@ -394,88 +437,13 @@ export function ToolIcon({
       return <RulerToolIcon className={className} />;
     case 'protractor':
       return <ProtractorToolIcon className={className} />;
+    case 'set-square':
+      return <SetSquareToolIcon className={className} />;
     case 'image':
       return <ImageToolIcon className={className} />;
     case 'canvas-settings':
       return <CanvasSettingsIcon className={className} />;
-  }
-}
-
-export function ShapeVariantIcon({
-  shape,
-  className = 'h-4 w-4',
-}: {
-  shape: ShapeVariant;
-  className?: string;
-}) {
-  switch (shape) {
-    case 'line':
-      return (
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={1.9}
-          strokeLinecap="round"
-          className={className}
-          aria-hidden="true"
-        >
-          <path d="M4 19L20 5" />
-        </svg>
-      );
-    case 'rectangle':
-      return (
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={1.75}
-          className={className}
-          aria-hidden="true"
-        >
-          <rect x="4" y="5" width="16" height="14" rx="1.5" />
-        </svg>
-      );
-    case 'circle':
-      return (
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={1.75}
-          className={className}
-          aria-hidden="true"
-        >
-          <circle cx="12" cy="12" r="8" />
-        </svg>
-      );
-    case 'triangle':
-      return (
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={1.75}
-          strokeLinejoin="round"
-          className={className}
-          aria-hidden="true"
-        >
-          <path d="M12 4L4 19h16L12 4z" />
-        </svg>
-      );
-    case 'polygon':
-      return (
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={1.75}
-          strokeLinejoin="round"
-          className={className}
-          aria-hidden="true"
-        >
-          <path d="M12 3l8 5.5-3 9.5H7L4 8.5 12 3z" />
-        </svg>
-      );
+    case 'clear-canvas':
+      return <TrashIcon className={className} />;
   }
 }

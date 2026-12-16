@@ -7,7 +7,6 @@ import {
   FullscreenEnterIcon,
   FullscreenExitIcon,
   RedoIcon,
-  SlidersIcon,
   UndoIcon,
 } from '@/components/whiteboard/WhiteboardIcons';
 import type { WhiteboardHistoryState } from '@/types/whiteboard';
@@ -15,47 +14,33 @@ import type { WhiteboardHistoryState } from '@/types/whiteboard';
 interface TopToolbarProps {
   historyState: WhiteboardHistoryState;
   isFullscreen: boolean;
-  isStylePanelOpen: boolean;
   onUndo: () => void;
   onRedo: () => void;
   onExport: () => void;
   onToggleFullscreen: () => void;
-  onToggleStylePanel: () => void;
 }
 
 export function TopToolbar({
   historyState,
   isFullscreen,
-  isStylePanelOpen,
   onUndo,
   onRedo,
   onExport,
   onToggleFullscreen,
-  onToggleStylePanel,
 }: TopToolbarProps) {
   return (
     <header className="relative z-30 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-slate-200/90 bg-white/95 px-3 backdrop-blur-md sm:px-4">
-      {/* Left: Academy Identity & Application Title */}
+      {/* Left: Simplified Header Title */}
       <div className="flex min-w-0 items-center gap-2.5">
         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-xs">
           <AcademyLogoIcon className="h-5 w-5" />
         </div>
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <h1 className="truncate text-sm font-semibold tracking-tight text-slate-900 sm:text-base">
-              Geometry Whiteboard
-            </h1>
-            <span className="hidden rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold tracking-wide text-indigo-700 uppercase lg:inline-flex">
-              Academy Studio
-            </span>
-          </div>
-          <p className="hidden truncate text-[11px] text-slate-500 sm:block">
-            Interactive classroom workspace for Euclidean &amp; coordinate geometry
-          </p>
-        </div>
+        <h1 className="truncate text-base font-semibold tracking-tight text-slate-900">
+          Whiteboard
+        </h1>
       </div>
 
-      {/* Right: History, Export, Style Panel Toggle, Fullscreen */}
+      {/* Right: Backend Status, History, Export, Fullscreen */}
       <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
         <div className="hidden xl:block">
           <BackendStatus />
@@ -87,22 +72,6 @@ export function TopToolbar({
             <RedoIcon className="h-4 w-4" />
           </button>
         </div>
-
-        <button
-          type="button"
-          onClick={onToggleStylePanel}
-          aria-pressed={isStylePanelOpen}
-          title="Toggle tool style settings"
-          aria-label="Toggle tool style settings"
-          className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-medium transition sm:px-3 ${
-            isStylePanelOpen
-              ? 'border-indigo-200 bg-indigo-50 text-indigo-700'
-              : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-          }`}
-        >
-          <SlidersIcon className="h-4 w-4" />
-          <span className="hidden md:inline">Styles</span>
-        </button>
 
         <button
           type="button"

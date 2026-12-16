@@ -1,13 +1,8 @@
 'use client';
 
-import {
-  LEFT_TOOLBAR_ITEMS,
-  SHAPE_OPTIONS,
-} from '@/constants/whiteboard';
-import {
-  ShapeVariantIcon,
-  ToolIcon,
-} from '@/components/whiteboard/WhiteboardIcons';
+import { LEFT_TOOLBAR_ITEMS } from '@/constants/whiteboard';
+import { ShapesPopover } from '@/components/whiteboard/ShapesPopover';
+import { ToolIcon } from '@/components/whiteboard/WhiteboardIcons';
 import type { ShapeVariant, WhiteboardTool } from '@/types/whiteboard';
 
 interface LeftToolbarProps {
@@ -28,14 +23,16 @@ export function LeftToolbar({
   onSelectShape,
 }: LeftToolbarProps) {
   const drawingTools = LEFT_TOOLBAR_ITEMS.slice(0, 5);
-  const geometryTools = LEFT_TOOLBAR_ITEMS.slice(5, 8);
-  const utilityTools = LEFT_TOOLBAR_ITEMS.slice(8);
+  const geometryTools = LEFT_TOOLBAR_ITEMS.slice(5, 9);
+  const utilityTools = LEFT_TOOLBAR_ITEMS.slice(9);
 
   const renderToolButton = (item: (typeof LEFT_TOOLBAR_ITEMS)[number]) => {
     const isActive =
       item.id === 'canvas-settings'
         ? isCanvasSettingsOpen
         : activeTool === item.id;
+
+    const isClearAction = item.id === 'clear-canvas';
 
     return (
       <div key={item.id} className="relative">
@@ -50,7 +47,9 @@ export function LeftToolbar({
           className={`group relative flex h-10 w-10 items-center justify-center rounded-xl transition ${
             isActive
               ? 'bg-indigo-600 text-white shadow-sm ring-2 ring-indigo-200'
-              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              : isClearAction
+                ? 'text-slate-600 hover:bg-rose-50 hover:text-rose-600'
+                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
           }`}
         >
           <ToolIcon tool={item.id} className="h-[19px] w-[19px]" />
@@ -80,53 +79,26 @@ export function LeftToolbar({
 
         <div className="my-1.5 h-px w-7 bg-slate-200" aria-hidden="true" />
 
-        {/* Geometry Instruments */}
+        {/* Geometry Instruments (Compass, Ruler, Protractor, Set Square) */}
         <div className="flex flex-col items-center gap-1">
           {geometryTools.map(renderToolButton)}
         </div>
 
         <div className="my-1.5 h-px w-7 bg-slate-200" aria-hidden="true" />
 
-        {/* Media & Canvas Settings */}
+        {/* Media, Background & Clear Canvas */}
         <div className="flex flex-col items-center gap-1">
           {utilityTools.map(renderToolButton)}
         </div>
       </nav>
 
-      {/* Shapes Picker Submenu */}
+      {/* Educational 2D & 3D Shapes Picker */}
       {isShapesMenuOpen && (
-        <div
-          role="menu"
-          aria-label="Shape options"
-          className="absolute top-32 left-full z-40 ml-2.5 w-44 rounded-2xl border border-slate-200/90 bg-white/95 p-1.5 shadow-xl shadow-slate-900/10 backdrop-blur-md"
-        >
-          <div className="px-2.5 py-1.5 text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
-            Shapes
-          </div>
-          <div className="space-y-0.5">
-            {SHAPE_OPTIONS.map((shape) => {
-              const selected =
-                activeTool === 'shapes' && activeShape === shape.id;
-              return (
-                <button
-                  key={shape.id}
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={selected}
-                  onClick={() => onSelectShape(shape.id)}
-                  className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs font-medium transition ${
-                    selected
-                      ? 'bg-indigo-50 text-indigo-700'
-                      : 'text-slate-700 hover:bg-slate-100'
-                  }`}
-                >
-                  <ShapeVariantIcon shape={shape.id} className="h-4 w-4" />
-                  <span>{shape.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        <ShapesPopover
+          activeTool={activeTool}
+          activeShape={activeShape}
+          onSelectShape={onSelectShape}
+        />
       )}
     </aside>
   );

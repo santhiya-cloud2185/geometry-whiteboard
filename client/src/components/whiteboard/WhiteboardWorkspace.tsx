@@ -7,7 +7,9 @@ import { TopToolbar } from '@/components/whiteboard/TopToolbar';
 import { LeftToolbar } from '@/components/whiteboard/LeftToolbar';
 import { WhiteboardCanvas } from '@/components/whiteboard/WhiteboardCanvas';
 import { FloatingStylePanel } from '@/components/whiteboard/FloatingStylePanel';
+import { SelectionStyleBar } from '@/components/whiteboard/SelectionStyleBar';
 import { CanvasSettingsPopover } from '@/components/whiteboard/CanvasSettingsPopover';
+import { ClearCanvasDialog } from '@/components/whiteboard/ClearCanvasDialog';
 import type {
   CanvasBackgroundType,
   ShapeVariant,
@@ -25,7 +27,17 @@ const TOOL_SHORTCUTS: Record<string, WhiteboardTool> = {
   c: 'compass',
   r: 'ruler',
   g: 'protractor',
+  q: 'set-square',
 };
+
+function isInstrumentTool(tool: WhiteboardTool): boolean {
+  return (
+    tool === 'compass' ||
+    tool === 'ruler' ||
+    tool === 'protractor' ||
+    tool === 'set-square'
+  );
+}
 
 export function WhiteboardWorkspace() {
   const workspaceRef = useRef<HTMLDivElement | null>(null);
@@ -43,7 +55,9 @@ export function WhiteboardWorkspace() {
   const [isStylePanelOpen, setIsStylePanelOpen] = useState(true);
   const [isShapesMenuOpen, setIsShapesMenuOpen] = useState(false);
   const [isCanvasSettingsOpen, setIsCanvasSettingsOpen] = useState(false);
+  const [isClearDialogOpen, setIsClearDialogOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [hasSelection, setHasSelection] = useState(false);
   const [historyState, setHistoryState] = useState<WhiteboardHistoryState>(() =>
     engine.getHistoryState()
   );
@@ -59,6 +73,14 @@ export function WhiteboardWorkspace() {
       noticeTimerRef.current = null;
     }, 3000);
   }, []);
+
+  useEffect(() => {
+    return engine.subscribeHistory(setHistoryState);
+  }, [engine]);
+
+  useEffect(() => {
+    return engine.subscribeSelection(setHasSelection);
+  }, [engine]);
 
   useEffect(() => {
     return () => {
@@ -125,6 +147,13 @@ export function WhiteboardWorkspace() {
         return;
       }
 
+      if (tool === 'clear-canvas') {
+        setIsShapesMenuOpen(false);
+        setIsCanvasSettingsOpen(false);
+        setIsClearDialogOpen(true);
+        return;
+      }
+
       if (tool === 'canvas-settings') {
         setIsShapesMenuOpen(false);
         setIsCanvasSettingsOpen((prev) => !prev);
@@ -133,6 +162,7 @@ export function WhiteboardWorkspace() {
 
       if (tool === 'shapes') {
         setIsCanvasSettingsOpen(false);
+        setIsStylePanelOpen(false);
         setIsShapesMenuOpen((prev) =>
           activeTool === 'shapes' ? !prev : true
         );
@@ -142,6 +172,7 @@ export function WhiteboardWorkspace() {
 
       setIsShapesMenuOpen(false);
       setIsCanvasSettingsOpen(false);
+      setIsStylePanelOpen(tool === 'pen');
       setActiveTool(tool);
     },
     [activeTool]
@@ -151,25 +182,61 @@ export function WhiteboardWorkspace() {
     setActiveShape(shape);
     setActiveTool('shapes');
     setIsShapesMenuOpen(false);
+    setIsStylePanelOpen(false);
   }, []);
 
-  const handleChangeStyle = useCallback((next: Partial<ToolStyleSettings>) => {
-    setStyleSettings((prev) => ({ ...prev, ...next }));
-  }, []);
+  const handleChangeStyle = useCallback(
+    (next: Partial<ToolStyleSettings>) => {
+      setStyleSettings((prev) => ({ ...prev, ...next }));
+      engine.applyStyleToSelection(next);
+    },
+    [engine]
+  );
 
   const handleSelectBackground = useCallback((next: CanvasBackgroundType) => {
     setBackground(next);
   }, []);
 
+  const handleConfirmClearCanvas = useCallback(() => {
+    engine.clearCanvas();
+    setIsClearDialogOpen(false);
+    showNotice('Whiteboard cleared (use Undo to restore)');
+  }, [engine, showNotice]);
+
+  const handleDeleteSelected = useCallback(() => {
+    engine.deleteSelected();
+  }, [engine]);
+
   const handleImageSelected = useCallback(
     (event: React.ChangeEvent<HTMLInputElement>) => {
       const file = event.target.files?.[0];
-      if (file) {
-        showNotice(`Image selected: ${file.name} (ready for canvas placement)`);
+      if (!file) {
+        event.target.value = '';
+        return;
       }
+
+      const reader = new FileReader();
+      reader.onload = () => {
+        const dataUrl = typeof reader.result === 'string' ? reader.result : null;
+        if (!dataUrl) {
+          showNotice(`Could not read image: ${file.name}`);
+          return;
+        }
+        void engine
+          .insertImage(dataUrl)
+          .then((inserted) => {
+            if (inserted) {
+              showNotice(`Inserted image: ${file.name}`);
+            }
+          })
+          .catch(() => {
+            showNotice(`Failed to load image: ${file.name}`);
+          });
+      };
+      reader.readAsDataURL(file);
       event.target.value = '';
     },
-    [showNotice]
+    [engine, showNotice]
   );
 
   useEffect(() => {
@@ -185,8 +252,22 @@ export function WhiteboardWorkspace() {
       }
 
       if (event.key === 'Escape') {
+        if (isClearDialogOpen) {
+          setIsClearDialogOpen(false);
+          return;
+        }
         setIsShapesMenuOpen(false);
         setIsCanvasSettingsOpen(false);
+        if (isInstrumentTool(activeTool)) {
+          setActiveTool('select');
+        }
+        return;
+      }
+
+      if (event.key === 'Delete' || event.key === 'Backspace') {
+        if (engine.deleteSelected()) {
+          event.preventDefault();
+        }
         return;
       }
 
@@ -228,7 +309,14 @@ export function WhiteboardWorkspace() {
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [handleRedo, handleSelectTool, handleUndo]);
+  }, [
+    activeTool,
+    engine,
+    handleRedo,
+    handleSelectTool,
+    handleUndo,
+    isClearDialogOpen,
+  ]);
 
   return (
     <div
@@ -238,12 +326,10 @@ export function WhiteboardWorkspace() {
       <TopToolbar
         historyState={historyState}
         isFullscreen={isFullscreen}
-        isStylePanelOpen={isStylePanelOpen}
         onUndo={handleUndo}
         onRedo={handleRedo}
         onExport={handleExport}
         onToggleFullscreen={handleToggleFullscreen}
-        onToggleStylePanel={() => setIsStylePanelOpen((prev) => !prev)}
       />
 
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
@@ -264,14 +350,22 @@ export function WhiteboardWorkspace() {
             background={background}
             styleSettings={styleSettings}
             statusNotice={statusNotice}
-            onOpenCanvasSettings={() => {
+            onCanvasInteract={() => {
               setIsShapesMenuOpen(false);
-              setIsCanvasSettingsOpen(true);
+              setIsCanvasSettingsOpen(false);
             }}
+            onExitInstrument={() => setActiveTool('select')}
+          />
+
+          <SelectionStyleBar
+            visible={activeTool === 'select' && hasSelection}
+            styleSettings={styleSettings}
+            onChangeStyle={handleChangeStyle}
+            onDeleteSelected={handleDeleteSelected}
           />
 
           <FloatingStylePanel
-            isOpen={isStylePanelOpen}
+            isOpen={activeTool === 'pen' && isStylePanelOpen}
             activeTool={activeTool}
             activeShape={activeShape}
             styleSettings={styleSettings}
@@ -287,6 +381,12 @@ export function WhiteboardWorkspace() {
           />
         </main>
       </div>
+
+      <ClearCanvasDialog
+        isOpen={isClearDialogOpen}
+        onCancel={() => setIsClearDialogOpen(false)}
+        onConfirm={handleConfirmClearCanvas}
+      />
 
       {/* Hidden file picker for Image Insertion tool */}
       <input

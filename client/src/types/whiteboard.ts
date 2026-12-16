@@ -10,18 +10,57 @@ export type WhiteboardTool =
   | 'compass'
   | 'ruler'
   | 'protractor'
+  | 'set-square'
   | 'image'
-  | 'canvas-settings';
+  | 'canvas-settings'
+  | 'clear-canvas';
 
 /**
- * Geometric shape presets selectable from the Shapes tool menu.
+ * Geometric 2D and 3D shape presets selectable from the Shapes tool menu.
  */
 export type ShapeVariant =
+  // 2D Shapes
   | 'line'
-  | 'rectangle'
   | 'circle'
+  | 'oval'
+  | 'square'
+  | 'rectangle'
   | 'triangle'
-  | 'polygon';
+  | 'equilateral-triangle'
+  | 'isosceles-triangle'
+  | 'scalene-triangle'
+  | 'right-triangle'
+  | 'parallelogram'
+  | 'rhombus'
+  | 'trapezoid'
+  | 'kite'
+  | 'pentagon'
+  | 'hexagon'
+  | 'heptagon'
+  | 'octagon'
+  | 'regular-polygon'
+  | 'semicircle'
+  | 'sector'
+  | 'arc'
+  // 3D Shapes
+  | 'cube'
+  | 'cuboid'
+  | 'sphere'
+  | 'cylinder'
+  | 'cone'
+  | 'triangular-prism'
+  | 'square-pyramid'
+  | 'tetrahedron';
+
+export type ShapeCategory = '2d' | '3d';
+
+export interface ShapeOptionDefinition {
+  id: ShapeVariant;
+  label: string;
+  category: ShapeCategory;
+}
+
+export type SetSquareVariant = '45' | '30-60';
 
 /**
  * Supported whiteboard canvas background patterns.
@@ -57,8 +96,40 @@ export interface ToolbarItemDefinition {
 }
 
 /**
- * Contract for the canvas rendering engine so Fabric.js can be mounted
- * behind a clean lifecycle and command interface in a subsequent milestone.
+ * Vector drawing primitives committed onto the Fabric.js canvas by geometry instruments.
+ */
+export type InstrumentDrawingSpec =
+  | {
+      kind: 'line';
+      x1: number;
+      y1: number;
+      x2: number;
+      y2: number;
+    }
+  | {
+      kind: 'circle';
+      cx: number;
+      cy: number;
+      radius: number;
+    }
+  | {
+      kind: 'arc';
+      cx: number;
+      cy: number;
+      radius: number;
+      startAngleRad: number;
+      sweepAngleRad: number;
+    }
+  | {
+      kind: 'label';
+      x: number;
+      y: number;
+      text: string;
+    };
+
+/**
+ * Contract for the canvas rendering engine so Fabric.js is mounted
+ * behind a clean lifecycle and command interface.
  */
 export interface WhiteboardEngineAdapter {
   mount(canvas: HTMLCanvasElement, container: HTMLElement): void;
@@ -66,9 +137,19 @@ export interface WhiteboardEngineAdapter {
   resize(width: number, height: number): void;
   setTool(tool: WhiteboardTool, shape?: ShapeVariant): void;
   setStyle(style: ToolStyleSettings): void;
+  applyStyleToSelection(style: Partial<ToolStyleSettings>): void;
   setBackground(background: CanvasBackgroundType): void;
   undo(): void;
   redo(): void;
+  deleteSelected(): boolean;
+  clearCanvas(): void;
+  insertImage(dataUrl: string): Promise<boolean>;
+  upsertOverlayDrawing(id: string, spec: InstrumentDrawingSpec): void;
+  commitOverlayDrawing(id: string): void;
+  cancelOverlayDrawing(id: string): void;
+  addInstrumentAnnotations(specs: InstrumentDrawingSpec[]): void;
   getHistoryState(): WhiteboardHistoryState;
+  subscribeHistory(listener: (state: WhiteboardHistoryState) => void): () => void;
+  subscribeSelection(listener: (hasSelection: boolean) => void): () => void;
   exportAsPng(background: CanvasBackgroundType): string | null;
 }
