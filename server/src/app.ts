@@ -1,6 +1,10 @@
+import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express, { type Request, type Response } from 'express';
 import type { ApiErrorResponse, HealthCheckResponse } from '@geometry-whiteboard/shared';
+import { createAgentRouter } from './routes/agent';
+import { createAuthRouter } from './routes/auth';
+import { createModelsRouter } from './routes/models';
 
 /**
  * Creates and configures the Express application instance.
@@ -12,9 +16,15 @@ export function createApp() {
   app.use(
     cors({
       origin: clientOrigin,
+      credentials: true,
     })
   );
+  app.use(cookieParser());
   app.use(express.json());
+
+  app.use('/auth', createAuthRouter());
+  app.use('/api/models', createModelsRouter());
+  app.use('/api/agent', createAgentRouter());
 
   app.get('/api/health', (_req: Request, res: Response<HealthCheckResponse>) => {
     res.status(200).json({

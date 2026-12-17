@@ -3,13 +3,21 @@ import {
   Circle,
   FabricImage,
   FabricObject,
+  Group,
   IText,
   Line,
   Path,
   PencilBrush,
   Point,
+  Polygon,
+  Rect,
+  Textbox,
   type TPointerEventInfo,
 } from 'fabric';
+import type {
+  TeachingLesson,
+  WhiteboardAction,
+} from '@geometry-whiteboard/shared';
 import {
   DEFAULT_TOOL_STYLE,
   getEraserDiameter,
@@ -26,6 +34,7 @@ import {
 import type {
   CanvasBackgroundType,
   InstrumentDrawingSpec,
+  LessonAlignment,
   ShapeVariant,
   ToolStyleSettings,
   WhiteboardEngineAdapter,
@@ -210,6 +219,8 @@ export class FabricWhiteboardEngine implements WhiteboardEngineAdapter {
   private isErasing = false;
   private erasedDuringGesture = false;
   private lastEraserPoint: Point | null = null;
+  private activeLessonGroup: Group | null = null;
+  private activeLessonAlignment: LessonAlignment = 'left';
   private windowPointerListenersAttached = false;
 
   private readonly liveOverlayObjects = new Map<string, FabricObject>();
@@ -405,6 +416,721 @@ export class FabricWhiteboardEngine implements WhiteboardEngineAdapter {
     this.fabricCanvas.requestRenderAll();
     this.notifySelectionListeners();
     this.commitHistorySnapshot();
+  }
+
+  executeAiActions(actions: WhiteboardAction[]): {
+    executedCount: number;
+    errors: string[];
+  } {
+    if (!this.fabricCanvas) {
+      return {
+        executedCount: 0,
+        errors: ['Whiteboard canvas is not ready yet.'],
+      };
+    }
+
+    const selectable = this.activeTool === 'select';
+    const evented = this.activeTool === 'select' || this.activeTool === 'eraser';
+    const errors: string[] = [];
+    let executedCount = 0;
+    let needsCommit = false;
+
+    for (const action of actions) {
+      try {
+        switch (action.type) {
+          case 'draw_circle': {
+            const { x, y, radius, label, color } = action.params;
+            if (
+              !Number.isFinite(x) ||
+              !Number.isFinite(y) ||
+              !Number.isFinite(radius) ||
+              radius <= 0
+            ) {
+              errors.push('draw_circle: invalid coordinates or radius.');
+              continue;
+            }
+            const circle = new Circle({
+              left: x - radius,
+              top: y - radius,
+              radius,
+              originX: 'left',
+              originY: 'top',
+              fill: 'transparent',
+              stroke: color || this.style.strokeColor,
+              strokeWidth: this.style.strokeWidth,
+              opacity: 1,
+              strokeUniform: true,
+              selectable,
+              evented,
+            });
+            this.fabricCanvas.add(circle);
+            if (label) {
+              const text = new IText(label, {
+                left: x,
+                top: y - radius - 22,
+                fontSize: 16,
+                fill: color || this.style.strokeColor,
+                opacity: 1,
+                selectable,
+                evented,
+              });
+              this.fabricCanvas.add(text);
+            }
+            executedCount++;
+            needsCommit = true;
+            break;
+          }
+
+          case 'draw_rectangle': {
+            const { x, y, width, height, label, color } = action.params;
+            if (
+              !Number.isFinite(x) ||
+              !Number.isFinite(y) ||
+              !Number.isFinite(width) ||
+              !Number.isFinite(height) ||
+              width <= 0 ||
+              height <= 0
+            ) {
+              errors.push('draw_rectangle: invalid coordinates or dimensions.');
+              continue;
+            }
+            const rect = new Rect({
+              left: x,
+              top: y,
+              width,
+              height,
+              originX: 'left',
+              originY: 'top',
+              fill: 'transparent',
+              stroke: color || this.style.strokeColor,
+              strokeWidth: this.style.strokeWidth,
+              opacity: 1,
+              strokeUniform: true,
+              selectable,
+              evented,
+            });
+            this.fabricCanvas.add(rect);
+            if (label) {
+              const text = new IText(label, {
+                left: x,
+                top: y - 22,
+                fontSize: 16,
+                fill: color || this.style.strokeColor,
+                opacity: 1,
+                selectable,
+                evented,
+              });
+              this.fabricCanvas.add(text);
+            }
+            executedCount++;
+            needsCommit = true;
+            break;
+          }
+
+          case 'draw_triangle': {
+            const { points, label, color } = action.params;
+            if (!Array.isArray(points) || points.length !== 3) {
+              errors.push('draw_triangle: expected 3 points.');
+              continue;
+            }
+            const triangle = new Polygon(
+              points.map((p) => ({ x: p.x, y: p.y })),
+              {
+                fill: 'transparent',
+                stroke: color || this.style.strokeColor,
+                strokeWidth: this.style.strokeWidth,
+                opacity: 1,
+                strokeUniform: true,
+                selectable,
+                evented,
+              }
+            );
+            this.fabricCanvas.add(triangle);
+            const firstPoint = points[0];
+            if (label && firstPoint) {
+              const text = new IText(label, {
+                left: firstPoint.x,
+                top: firstPoint.y - 22,
+                fontSize: 16,
+                fill: color || this.style.strokeColor,
+                opacity: 1,
+                selectable,
+                evented,
+              });
+              this.fabricCanvas.add(text);
+            }
+            executedCount++;
+            needsCommit = true;
+            break;
+          }
+
+          case 'draw_line': {
+            const { x1, y1, x2, y2, label, color } = action.params;
+            if (
+              !Number.isFinite(x1) ||
+              !Number.isFinite(y1) ||
+              !Number.isFinite(x2) ||
+              !Number.isFinite(y2)
+            ) {
+              errors.push('draw_line: invalid coordinates.');
+              continue;
+            }
+            const line = new Line([x1, y1, x2, y2], {
+              stroke: color || this.style.strokeColor,
+              strokeWidth: this.style.strokeWidth,
+              opacity: 1,
+              strokeUniform: true,
+              selectable,
+              evented,
+            });
+            this.fabricCanvas.add(line);
+            if (label) {
+              const text = new IText(label, {
+                left: (x1 + x2) / 2,
+                top: (y1 + y2) / 2 - 20,
+                fontSize: 16,
+                fill: color || this.style.strokeColor,
+                opacity: 1,
+                selectable,
+                evented,
+              });
+              this.fabricCanvas.add(text);
+            }
+            executedCount++;
+            needsCommit = true;
+            break;
+          }
+
+          case 'draw_polygon': {
+            const { points, label, color } = action.params;
+            if (!Array.isArray(points) || points.length < 3) {
+              errors.push('draw_polygon: expected at least 3 points.');
+              continue;
+            }
+            const polygon = new Polygon(
+              points.map((p) => ({ x: p.x, y: p.y })),
+              {
+                fill: 'transparent',
+                stroke: color || this.style.strokeColor,
+                strokeWidth: this.style.strokeWidth,
+                opacity: 1,
+                strokeUniform: true,
+                selectable,
+                evented,
+              }
+            );
+            this.fabricCanvas.add(polygon);
+            const firstPoint = points[0];
+            if (label && firstPoint) {
+              const text = new IText(label, {
+                left: firstPoint.x,
+                top: firstPoint.y - 22,
+                fontSize: 16,
+                fill: color || this.style.strokeColor,
+                opacity: 1,
+                selectable,
+                evented,
+              });
+              this.fabricCanvas.add(text);
+            }
+            executedCount++;
+            needsCommit = true;
+            break;
+          }
+
+          case 'draw_text': {
+            const { x, y, text, fontSize, color, bold } = action.params;
+            if (!Number.isFinite(x) || !Number.isFinite(y) || !text.trim()) {
+              errors.push('draw_text: invalid coordinates or empty text.');
+              continue;
+            }
+            const textObj = new IText(text, {
+              left: x,
+              top: y,
+              fontSize: fontSize && fontSize > 0 ? fontSize : 18,
+              fontWeight: bold ? 'bold' : 'normal',
+              fill: color || this.style.strokeColor,
+              opacity: 1,
+              selectable,
+              evented,
+            });
+            this.fabricCanvas.add(textObj);
+            executedCount++;
+            needsCommit = true;
+            break;
+          }
+
+          case 'erase': {
+            const { x, y, radius } = action.params;
+            if (x !== undefined && y !== undefined) {
+              const eraserRadius =
+                radius !== undefined && radius > 0
+                  ? radius
+                  : getEraserDiameter(this.style.strokeWidth) / 2;
+              applyPartialEraseOnCanvas(
+                this.fabricCanvas,
+                {
+                  a: new Point(x, y),
+                  b: new Point(x, y),
+                  radius: eraserRadius,
+                },
+                false,
+                true
+              );
+              executedCount++;
+              needsCommit = true;
+            } else {
+              errors.push('erase: missing x/y coordinates.');
+            }
+            break;
+          }
+
+          case 'undo': {
+            this.undo();
+            executedCount++;
+            needsCommit = false;
+            break;
+          }
+
+          case 'redo': {
+            this.redo();
+            executedCount++;
+            needsCommit = false;
+            break;
+          }
+
+          case 'clear_canvas': {
+            this.clearCanvas();
+            executedCount++;
+            needsCommit = false;
+            break;
+          }
+
+          default: {
+            errors.push(
+              `Unsupported action type: ${(action as { type?: string }).type ?? 'unknown'}`
+            );
+          }
+        }
+      } catch (err) {
+        errors.push(
+          `Failed to execute ${action.type}: ${
+            err instanceof Error ? err.message : 'Unknown error'
+          }`
+        );
+      }
+    }
+
+    if (needsCommit) {
+      this.fabricCanvas.requestRenderAll();
+      this.commitHistorySnapshot();
+    }
+
+    return { executedCount, errors };
+  }
+
+  private createDiagramObjectsForAction(
+    action: WhiteboardAction,
+    errors: string[]
+  ): FabricObject[] {
+    const created: FabricObject[] = [];
+    const stroke = this.style.strokeColor;
+    const strokeWidth = this.style.strokeWidth;
+
+    switch (action.type) {
+      case 'draw_circle': {
+        const { x, y, radius, label, color } = action.params;
+        if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(radius) || radius <= 0) {
+          errors.push('draw_circle: invalid coordinates or radius.');
+          return created;
+        }
+        created.push(
+          new Circle({
+            left: x - radius,
+            top: y - radius,
+            radius,
+            originX: 'left',
+            originY: 'top',
+            fill: 'transparent',
+            stroke: color || stroke,
+            strokeWidth,
+            strokeUniform: true,
+          })
+        );
+        if (label) {
+          created.push(
+            new IText(label, {
+              left: x,
+              top: y - radius - 22,
+              fontSize: 15,
+              fill: color || stroke,
+            })
+          );
+        }
+        break;
+      }
+      case 'draw_rectangle': {
+        const { x, y, width, height, label, color } = action.params;
+        if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+          errors.push('draw_rectangle: invalid coordinates or dimensions.');
+          return created;
+        }
+        created.push(
+          new Rect({
+            left: x,
+            top: y,
+            width,
+            height,
+            originX: 'left',
+            originY: 'top',
+            fill: 'transparent',
+            stroke: color || stroke,
+            strokeWidth,
+            strokeUniform: true,
+          })
+        );
+        if (label) {
+          created.push(
+            new IText(label, {
+              left: x,
+              top: y - 22,
+              fontSize: 15,
+              fill: color || stroke,
+            })
+          );
+        }
+        break;
+      }
+      case 'draw_triangle': {
+        const { points, label, color } = action.params;
+        if (!Array.isArray(points) || points.length !== 3) {
+          errors.push('draw_triangle: expected 3 points.');
+          return created;
+        }
+        created.push(
+          new Polygon(
+            points.map((p) => ({ x: p.x, y: p.y })),
+            {
+              fill: 'transparent',
+              stroke: color || stroke,
+              strokeWidth,
+              strokeUniform: true,
+            }
+          )
+        );
+        if (label) {
+          created.push(
+            new IText(label, {
+              left: points[0].x,
+              top: points[0].y - 22,
+              fontSize: 15,
+              fill: color || stroke,
+            })
+          );
+        }
+        break;
+      }
+      case 'draw_line': {
+        const { x1, y1, x2, y2, label, color } = action.params;
+        if (!Number.isFinite(x1) || !Number.isFinite(y1) || !Number.isFinite(x2) || !Number.isFinite(y2)) {
+          errors.push('draw_line: invalid coordinates.');
+          return created;
+        }
+        created.push(
+          new Line([x1, y1, x2, y2], {
+            stroke: color || stroke,
+            strokeWidth,
+            strokeUniform: true,
+          })
+        );
+        if (label) {
+          created.push(
+            new IText(label, {
+              left: (x1 + x2) / 2,
+              top: (y1 + y2) / 2 - 20,
+              fontSize: 15,
+              fill: color || stroke,
+            })
+          );
+        }
+        break;
+      }
+      case 'draw_polygon': {
+        const { points, label, color } = action.params;
+        if (!Array.isArray(points) || points.length < 3) {
+          errors.push('draw_polygon: expected at least 3 points.');
+          return created;
+        }
+        created.push(
+          new Polygon(
+            points.map((p) => ({ x: p.x, y: p.y })),
+            {
+              fill: 'transparent',
+              stroke: color || stroke,
+              strokeWidth,
+              strokeUniform: true,
+            }
+          )
+        );
+        const firstPoint = points[0];
+        if (label && firstPoint) {
+          created.push(
+            new IText(label, {
+              left: firstPoint.x,
+              top: firstPoint.y - 22,
+              fontSize: 15,
+              fill: color || stroke,
+            })
+          );
+        }
+        break;
+      }
+      case 'draw_text': {
+        const { x, y, text, fontSize, color, bold } = action.params;
+        if (!Number.isFinite(x) || !Number.isFinite(y) || !text.trim()) {
+          errors.push('draw_text: invalid coordinates or empty text.');
+          return created;
+        }
+        created.push(
+          new IText(text, {
+            left: x,
+            top: y,
+            fontSize: fontSize && fontSize > 0 ? fontSize : 15,
+            fontWeight: bold ? 'bold' : 'normal',
+            fill: color || stroke,
+          })
+        );
+        break;
+      }
+      default:
+        break;
+    }
+
+    return created;
+  }
+
+  private alignLessonGroup(group: Group, alignment: LessonAlignment): void {
+    if (!this.fabricCanvas) return;
+    const canvasWidth = this.fabricCanvas.getWidth();
+    const margin = 32;
+    const groupWidth = group.getScaledWidth();
+
+    let targetLeft = margin;
+    if (alignment === 'center') {
+      targetLeft = Math.max(margin, (canvasWidth - groupWidth) / 2);
+    } else if (alignment === 'right') {
+      targetLeft = Math.max(margin, canvasWidth - groupWidth - margin);
+    }
+
+    group.set({ left: targetLeft, top: Math.max(24, group.top ?? 24) });
+    group.setCoords();
+  }
+
+  setLessonAlignment(alignment: LessonAlignment): void {
+    this.activeLessonAlignment = alignment;
+    if (!this.fabricCanvas || !this.activeLessonGroup) return;
+    this.alignLessonGroup(this.activeLessonGroup, alignment);
+    this.fabricCanvas.requestRenderAll();
+  }
+
+  renderLessonStep(
+    lesson: TeachingLesson,
+    stepIndex: number,
+    showAll: boolean,
+    alignment?: LessonAlignment
+  ): { executedCount: number; errors: string[] } {
+    if (!this.fabricCanvas) {
+      return {
+        executedCount: 0,
+        errors: ['Whiteboard canvas is not ready yet.'],
+      };
+    }
+
+    if (alignment) {
+      this.activeLessonAlignment = alignment;
+    }
+
+    if (this.activeLessonGroup) {
+      this.fabricCanvas.remove(this.activeLessonGroup);
+      this.activeLessonGroup = null;
+    }
+
+    const errors: string[] = [];
+    const contentObjects: FabricObject[] = [];
+    const PADDING = 24;
+    const TEXT_WIDTH = 460;
+    let cursorY = PADDING;
+
+    const addTextBlock = (
+      text: string,
+      opts: {
+        left?: number;
+        fontSize: number;
+        fill: string;
+        fontWeight?: 'normal' | 'bold';
+        gapAfter?: number;
+      }
+    ) => {
+      const box = new Textbox(text, {
+        left: opts.left ?? PADDING,
+        top: cursorY,
+        width: TEXT_WIDTH - ((opts.left ?? PADDING) - PADDING),
+        fontSize: opts.fontSize,
+        fontWeight: opts.fontWeight ?? 'normal',
+        fill: opts.fill,
+        splitByGrapheme: false,
+      });
+      contentObjects.push(box);
+      const height = box.height ?? box.calcTextHeight();
+      cursorY += height + (opts.gapAfter ?? 10);
+    };
+
+    addTextBlock(lesson.topic, {
+      fontSize: 24,
+      fill: '#0f172a',
+      fontWeight: 'bold',
+      gapAfter: 8,
+    });
+
+    if (lesson.summary) {
+      addTextBlock(lesson.summary, {
+        fontSize: 15,
+        fill: '#475569',
+        gapAfter: 16,
+      });
+    }
+
+    const endIdx = showAll
+      ? lesson.steps.length - 1
+      : Math.min(Math.max(stepIndex, 0), lesson.steps.length - 1);
+
+    let maxContentRight = PADDING + TEXT_WIDTH;
+
+    for (let i = 0; i <= endIdx; i++) {
+      const step = lesson.steps[i];
+      if (!step) continue;
+
+      addTextBlock(`Step ${step.stepNumber}: ${step.title}`, {
+        fontSize: 17,
+        fill: '#1e293b',
+        fontWeight: 'bold',
+        gapAfter: 6,
+      });
+
+      if (step.explanation) {
+        addTextBlock(step.explanation, {
+          left: PADDING + 12,
+          fontSize: 14,
+          fill: '#334155',
+          gapAfter: 8,
+        });
+      }
+
+      if (step.equation) {
+        addTextBlock(step.equation, {
+          left: PADDING + 12,
+          fontSize: 16,
+          fill: '#0369a1',
+          fontWeight: 'bold',
+          gapAfter: 10,
+        });
+      }
+
+      if (step.actions.length > 0) {
+        const diagramObjects: FabricObject[] = [];
+        for (const action of step.actions) {
+          diagramObjects.push(...this.createDiagramObjectsForAction(action, errors));
+        }
+
+        if (diagramObjects.length > 0) {
+          let minX = Infinity;
+          let minY = Infinity;
+          let maxX = -Infinity;
+          let maxY = -Infinity;
+
+          for (const obj of diagramObjects) {
+            obj.setCoords();
+            const rect = obj.getBoundingRect();
+            minX = Math.min(minX, rect.left);
+            minY = Math.min(minY, rect.top);
+            maxX = Math.max(maxX, rect.left + rect.width);
+            maxY = Math.max(maxY, rect.top + rect.height);
+          }
+
+          const diagWidth = Math.max(1, maxX - minX);
+          const diagHeight = Math.max(1, maxY - minY);
+          const maxDiagWidth = TEXT_WIDTH - 24;
+          const scale = diagWidth > maxDiagWidth ? maxDiagWidth / diagWidth : 1;
+
+          const offsetX = PADDING + 12 - minX * scale;
+          const offsetY = cursorY + 4 - minY * scale;
+
+          for (const obj of diagramObjects) {
+            obj.set({
+              left: (obj.left ?? 0) * scale + offsetX,
+              top: (obj.top ?? 0) * scale + offsetY,
+              scaleX: (obj.scaleX ?? 1) * scale,
+              scaleY: (obj.scaleY ?? 1) * scale,
+            });
+            obj.setCoords();
+            contentObjects.push(obj);
+          }
+
+          maxContentRight = Math.max(
+            maxContentRight,
+            PADDING + 12 + diagWidth * scale
+          );
+          cursorY += diagHeight * scale + 18;
+        }
+      }
+
+      cursorY += 8;
+    }
+
+    if (lesson.conclusion && (showAll || endIdx === lesson.steps.length - 1)) {
+      addTextBlock(`Conclusion: ${lesson.conclusion}`, {
+        fontSize: 16,
+        fill: '#047857',
+        fontWeight: 'bold',
+        gapAfter: 8,
+      });
+    }
+
+    const cardWidth = Math.max(TEXT_WIDTH + PADDING * 2, maxContentRight + PADDING);
+    const cardHeight = cursorY + PADDING;
+
+    const cardBg = new Rect({
+      left: 0,
+      top: 0,
+      width: cardWidth,
+      height: cardHeight,
+      rx: 16,
+      ry: 16,
+      fill: 'rgba(255, 255, 255, 0.96)',
+      stroke: '#cbd5e1',
+      strokeWidth: 1.5,
+    });
+
+    const group = new Group([cardBg, ...contentObjects], {
+      left: 32,
+      top: 24,
+      subTargetCheck: false,
+      interactive: false,
+      selectable: true,
+      evented: true,
+      hasControls: true,
+      lockScalingFlip: true,
+    });
+
+    this.alignLessonGroup(group, this.activeLessonAlignment);
+    this.activeLessonGroup = group;
+    this.fabricCanvas.add(group);
+    this.fabricCanvas.setActiveObject(group);
+    this.fabricCanvas.requestRenderAll();
+    this.notifySelectionListeners();
+    this.commitHistorySnapshot();
+
+    return { executedCount: contentObjects.length, errors };
   }
 
   async insertImage(dataUrl: string): Promise<boolean> {

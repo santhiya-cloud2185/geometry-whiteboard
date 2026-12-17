@@ -1,6 +1,11 @@
 /**
  * Primary tools available in the left vertical whiteboard toolbar.
  */
+import type {
+  TeachingLesson,
+  WhiteboardAction,
+} from '@geometry-whiteboard/shared';
+
 export type WhiteboardTool =
   | 'select'
   | 'pen'
@@ -131,6 +136,8 @@ export type InstrumentDrawingSpec =
  * Contract for the canvas rendering engine so Fabric.js is mounted
  * behind a clean lifecycle and command interface.
  */
+export type LessonAlignment = 'left' | 'center' | 'right';
+
 export interface WhiteboardEngineAdapter {
   mount(canvas: HTMLCanvasElement, container: HTMLElement): void;
   dispose(): void;
@@ -152,4 +159,15 @@ export interface WhiteboardEngineAdapter {
   subscribeHistory(listener: (state: WhiteboardHistoryState) => void): () => void;
   subscribeSelection(listener: (hasSelection: boolean) => void): () => void;
   exportAsPng(background: CanvasBackgroundType): string | null;
+  executeAiActions(actions: WhiteboardAction[]): {
+    executedCount: number;
+    errors: string[];
+  };
+  renderLessonStep(
+    lesson: TeachingLesson,
+    stepIndex: number,
+    showAll: boolean,
+    alignment?: LessonAlignment
+  ): { executedCount: number; errors: string[] };
+  setLessonAlignment(alignment: LessonAlignment): void;
 }

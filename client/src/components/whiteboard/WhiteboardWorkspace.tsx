@@ -8,12 +8,18 @@ import { LeftToolbar } from '@/components/whiteboard/LeftToolbar';
 import { WhiteboardCanvas } from '@/components/whiteboard/WhiteboardCanvas';
 import { SelectionStyleBar } from '@/components/whiteboard/SelectionStyleBar';
 import { CanvasSettingsPopover } from '@/components/whiteboard/CanvasSettingsPopover';
+import { AskAiAssistant } from '@/components/whiteboard/AskAiAssistant';
 import { ClearCanvasDialog } from '@/components/whiteboard/ClearCanvasDialog';
 import { ExportPngDialog } from '@/components/whiteboard/ExportPngDialog';
 import {
   savePngWithFilePicker,
   triggerFallbackPngDownload,
 } from '@/lib/whiteboard/exportPng';
+import type {
+  TeachingLesson,
+  WhiteboardAction,
+} from '@geometry-whiteboard/shared';
+import type { LessonAlignment } from '@/types/whiteboard';
 import type {
   CanvasBackgroundType,
   ShapeVariant,
@@ -250,6 +256,32 @@ export function WhiteboardWorkspace() {
     engine.deleteSelected();
   }, [engine]);
 
+  const handleExecuteAiActions = useCallback(
+    (actions: WhiteboardAction[]) => {
+      return engine.executeAiActions(actions);
+    },
+    [engine]
+  );
+
+  const handleRenderLessonStep = useCallback(
+    (
+      lesson: TeachingLesson,
+      stepIndex: number,
+      showAll: boolean,
+      alignment?: LessonAlignment
+    ) => {
+      return engine.renderLessonStep(lesson, stepIndex, showAll, alignment);
+    },
+    [engine]
+  );
+
+  const handleSetLessonAlignment = useCallback(
+    (alignment: LessonAlignment) => {
+      engine.setLessonAlignment(alignment);
+    },
+    [engine]
+  );
+
   const handleImageSelected = useCallback(
     (event: React.ChangeEvent<HTMLInputElement>) => {
       const file = event.target.files?.[0];
@@ -423,6 +455,12 @@ export function WhiteboardWorkspace() {
             background={background}
             onSelectBackground={handleSelectBackground}
             onClose={() => setIsCanvasSettingsOpen(false)}
+          />
+
+          <AskAiAssistant
+            onExecuteActions={handleExecuteAiActions}
+            onRenderLessonStep={handleRenderLessonStep}
+            onSetLessonAlignment={handleSetLessonAlignment}
           />
         </main>
       </div>

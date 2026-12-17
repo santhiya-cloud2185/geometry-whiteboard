@@ -1,0 +1,498 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import type {
+  AgentOrchestrationRequest,
+  AgentOrchestrationResponse,
+  TeachingLesson,
+  WhiteboardAction,
+} from '@geometry-whiteboard/shared';
+import type { LessonAlignment } from '@/types/whiteboard';
+
+const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
+
+export interface AskAiAssistantProps {
+  onExecuteActions: (actions: WhiteboardAction[]) => {
+    executedCount: number;
+    errors: string[];
+  };
+  onRenderLessonStep: (
+    lesson: TeachingLesson,
+    stepIndex: number,
+    showAll: boolean,
+    alignment?: LessonAlignment
+  ) => {
+    executedCount: number;
+    errors: string[];
+  };
+  onSetLessonAlignment: (alignment: LessonAlignment) => void;
+}
+
+export interface ChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  createdAt: number;
+}
+
+const SUGGESTED_PROMPTS = [
+  'Explain the Pythagorean theorem',
+  'How do I construct a 60° angle?',
+  'Tips for drawing a clean circle',
+];
+
+export function AskAiAssistant({
+  onExecuteActions,
+  onRenderLessonStep,
+  onSetLessonAlignment,
+}: AskAiAssistantProps) {
+  const [isOpen, setIsOpen] = useState(false);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [inputValue, setInputValue] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [activeLesson, setActiveLesson] = useState<TeachingLesson | null>(null);
+  const [lessonStepIndex, setLessonStepIndex] = useState(0);
+  const [showAllSteps, setShowAllSteps] = useState(false);
+  const [lessonAlignment, setLessonAlignment] = useState<LessonAlignment>('left');
+
+  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [messages, isLoading, isOpen]);
+
+  useEffect(() => {
+    if (isOpen) {
+      const timer = window.setTimeout(() => {
+        inputRef.current?.focus();
+      }, 50);
+      return () => window.clearTimeout(timer);
+    }
+  }, [isOpen]);
+
+  const sendMessage = async (rawText?: string) => {
+    const trimmed = (rawText ?? inputValue).trim();
+    if (!trimmed || isLoading) return;
+
+    const userMessage: ChatMessage = {
+      id: `user-${Date.now()}`,
+      role: 'user',
+      content: trimmed,
+      createdAt: Date.now(),
+    };
+
+    setMessages((prev) => [...prev, userMessage]);
+    if (!rawText) {
+      setInputValue('');
+    }
+    setError(null);
+    setIsLoading(true);
+
+    try {
+      const payload: AgentOrchestrationRequest = {
+        instruction: trimmed,
+        providerId: 'gemini',
+      };
+
+      const response = await fetch(`${API_BASE_URL}/api/agent/interpret`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        credentials: 'include',
+        body: JSON.stringify(payload),
+      });
+
+      if (response.status === 401) {
+        setError(
+          'Authentication required. Please log in again with Google to use Ask AI.'
+        );
+        return;
+      }
+
+      if (!response.ok) {
+        let serverMessage = `Request failed with status ${response.status}.`;
+        try {
+          const errBody = (await response.json()) as { error?: string; message?: string };
+          if (errBody?.error) serverMessage = errBody.error;
+          else if (errBody?.message) serverMessage = errBody.message;
+        } catch {
+          // Ignore JSON parse errors on error responses
+        }
+        setError(serverMessage);
+        return;
+      }
+
+      const data = (await response.json()) as Partial<AgentOrchestrationResponse>;
+      if (
+        !data ||
+        typeof data.responseText !== 'string' ||
+        !Array.isArray(data.proposedActions)
+      ) {
+        setError('Received an unexpected response format from the server.');
+        return;
+      }
+
+      const validationErrors = Array.isArray(data.validationErrors)
+        ? data.validationErrors
+        : [];
+
+      let executionErrors: string[] = [];
+      let chatContent = data.responseText;
+
+      if (data.lesson && data.lesson.steps.length > 0) {
+        setActiveLesson(data.lesson);
+        setLessonStepIndex(0);
+        setShowAllSteps(false);
+        const result = onRenderLessonStep(data.lesson, 0, false);
+        executionErrors = result.errors;
+        chatContent = `Lesson rendered on the whiteboard: "${data.lesson.topic}" (${data.lesson.steps.length} steps). Use Previous, Next, or Show All below.`;
+      } else if (
+        (data.intent === 'DRAW' || data.intent === 'EDIT') &&
+        data.proposedActions.length > 0
+      ) {
+        setActiveLesson(null);
+        const result = onExecuteActions(data.proposedActions);
+        executionErrors = result.errors;
+      }
+
+      const allErrors = [...validationErrors, ...executionErrors];
+      if (allErrors.length > 0) {
+        setError(allErrors.join(' '));
+      }
+
+      const assistantMessage: ChatMessage = {
+        id: `assistant-${Date.now()}`,
+        role: 'assistant',
+        content: chatContent,
+        createdAt: Date.now(),
+      };
+      setMessages((prev) => [...prev, assistantMessage]);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? `Network error: ${err.message}`
+          : 'Unable to reach the AI service. Please check your connection.'
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      sendMessage();
+    }
+  };
+
+  return (
+    <div className="pointer-events-none fixed right-4 bottom-4 z-30 flex flex-col items-end gap-2 select-text">
+      {isOpen && (
+        <section
+          aria-label="Ask AI assistant"
+          className="pointer-events-auto flex max-h-[min(calc(100dvh-6.5rem),500px)] w-[min(calc(100vw-2rem),380px)] flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-2xl backdrop-blur-md"
+        >
+          {/* Header */}
+          <header className="flex items-center justify-between border-b border-slate-200/80 px-4 py-3">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-900 text-white">
+                <SparklesIcon className="h-4 w-4" />
+              </span>
+              <div>
+                <h2 className="text-sm font-semibold text-slate-900">Ask AI</h2>
+                <p className="text-[11px] text-slate-500">
+                  Geometry &amp; whiteboard assistant
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1">
+              {messages.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMessages([]);
+                    setError(null);
+                  }}
+                  className="rounded-lg px-2 py-1 text-xs font-medium text-slate-500 transition hover:bg-slate-100 hover:text-slate-700"
+                  title="Clear conversation"
+                >
+                  Clear
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setIsOpen(false)}
+                className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
+                aria-label="Close Ask AI"
+                title="Close"
+              >
+                <CloseIcon className="h-4 w-4" />
+              </button>
+            </div>
+          </header>
+
+          {/* Message history */}
+          <div className="flex min-h-[220px] flex-1 flex-col gap-3 overflow-y-auto px-4 py-3">
+            {messages.length === 0 ? (
+              <div className="flex flex-1 flex-col items-center justify-center py-6 text-center">
+                <div className="mb-2.5 flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 text-slate-700">
+                  <SparklesIcon className="h-5 w-5" />
+                </div>
+                <p className="text-sm font-medium text-slate-800">
+                  How can I help with your whiteboard?
+                </p>
+                <p className="mt-1 max-w-[260px] text-xs text-slate-500">
+                  Ask about geometry concepts, constructions, or drawing tips.
+                </p>
+                <div className="mt-4 flex flex-wrap justify-center gap-1.5">
+                  {SUGGESTED_PROMPTS.map((prompt) => (
+                    <button
+                      key={prompt}
+                      type="button"
+                      onClick={() => sendMessage(prompt)}
+                      className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs text-slate-700 transition hover:border-slate-300 hover:bg-slate-100"
+                    >
+                      {prompt}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              messages.map((message) => (
+                <div
+                  key={message.id}
+                  className={`flex ${
+                    message.role === 'user' ? 'justify-end' : 'justify-start'
+                  }`}
+                >
+                  <div
+                    className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-sm leading-relaxed whitespace-pre-wrap ${
+                      message.role === 'user'
+                        ? 'rounded-br-sm bg-slate-900 text-white'
+                        : 'rounded-bl-sm bg-slate-100 text-slate-800'
+                    }`}
+                  >
+                    {message.content}
+                  </div>
+                </div>
+              ))
+            )}
+
+            {isLoading && (
+              <div className="flex justify-start">
+                <div className="flex items-center gap-1.5 rounded-2xl rounded-bl-sm bg-slate-100 px-3.5 py-2.5 text-slate-500">
+                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-slate-400 [animation-delay:-0.2s]" />
+                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-slate-400 [animation-delay:-0.1s]" />
+                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-slate-400" />
+                </div>
+              </div>
+            )}
+
+            <div ref={messagesEndRef} />
+          </div>
+
+          {/* Error banner */}
+          {error && (
+            <div
+              role="alert"
+              className="mx-3 mb-2 flex items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
+            >
+              <span>{error}</span>
+              <button
+                type="button"
+                onClick={() => setError(null)}
+                className="font-medium text-red-600 hover:text-red-800"
+                aria-label="Dismiss error"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
+
+          {/* Lesson step navigation & alignment */}
+          {activeLesson && activeLesson.steps.length > 0 && (
+            <div className="flex flex-col gap-2 border-t border-slate-200/80 bg-slate-50 px-3 py-2 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-medium text-slate-700">
+                  {showAllSteps
+                    ? `All ${activeLesson.steps.length} steps`
+                    : `Step ${lessonStepIndex + 1} of ${activeLesson.steps.length}`}
+                </span>
+                <div className="flex items-center gap-1">
+                  {(['left', 'center', 'right'] as const).map((align) => (
+                    <button
+                      key={align}
+                      type="button"
+                      onClick={() => {
+                        setLessonAlignment(align);
+                        onSetLessonAlignment(align);
+                      }}
+                      className={`rounded-md px-2 py-0.5 text-[11px] font-medium capitalize transition ${
+                        lessonAlignment === align
+                          ? 'bg-slate-900 text-white'
+                          : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-100'
+                      }`}
+                    >
+                      {align === 'center' ? 'Centre' : align}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="flex items-center justify-end gap-1.5">
+                <button
+                  type="button"
+                  disabled={showAllSteps || lessonStepIndex <= 0}
+                  onClick={() => {
+                    const nextIdx = Math.max(0, lessonStepIndex - 1);
+                    setLessonStepIndex(nextIdx);
+                    setShowAllSteps(false);
+                    onRenderLessonStep(activeLesson, nextIdx, false, lessonAlignment);
+                  }}
+                  className="rounded-lg border border-slate-200 bg-white px-2 py-1 font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40"
+                >
+                  Previous
+                </button>
+                <button
+                  type="button"
+                  disabled={
+                    showAllSteps ||
+                    lessonStepIndex >= activeLesson.steps.length - 1
+                  }
+                  onClick={() => {
+                    const nextIdx = Math.min(
+                      activeLesson.steps.length - 1,
+                      lessonStepIndex + 1
+                    );
+                    setLessonStepIndex(nextIdx);
+                    setShowAllSteps(false);
+                    onRenderLessonStep(activeLesson, nextIdx, false, lessonAlignment);
+                  }}
+                  className="rounded-lg border border-slate-200 bg-white px-2 py-1 font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40"
+                >
+                  Next
+                </button>
+                <button
+                  type="button"
+                  disabled={showAllSteps}
+                  onClick={() => {
+                    setShowAllSteps(true);
+                    onRenderLessonStep(
+                      activeLesson,
+                      activeLesson.steps.length - 1,
+                      true,
+                      lessonAlignment
+                    );
+                  }}
+                  className="rounded-lg bg-slate-900 px-2 py-1 font-medium text-white hover:bg-slate-800 disabled:opacity-40"
+                >
+                  Show All
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Input area */}
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              sendMessage();
+            }}
+            className="flex items-end gap-2 border-t border-slate-200/80 bg-white px-3 py-2.5"
+          >
+            <textarea
+              ref={inputRef}
+              rows={1}
+              value={inputValue}
+              onChange={(event) => setInputValue(event.target.value)}
+              onKeyDown={handleKeyDown}
+              placeholder="Ask a question..."
+              disabled={isLoading}
+              className="max-h-24 min-h-[36px] flex-1 resize-none rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:bg-white focus:outline-none disabled:opacity-60"
+            />
+            <button
+              type="submit"
+              disabled={!inputValue.trim() || isLoading}
+              aria-label="Send message"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-300"
+            >
+              <SendIcon className="h-4 w-4" />
+            </button>
+          </form>
+        </section>
+      )}
+
+      {/* Floating trigger button */}
+      {!isOpen && (
+        <button
+          type="button"
+          onClick={() => setIsOpen(true)}
+          aria-label="Open Ask AI assistant"
+          className="pointer-events-auto flex items-center gap-2 rounded-full border border-slate-200/90 bg-white/95 px-4 py-2.5 text-sm font-medium text-slate-800 shadow-lg backdrop-blur-md transition hover:border-slate-300 hover:bg-slate-50 active:scale-[0.98]"
+        >
+          <SparklesIcon className="h-4 w-4 text-slate-900" />
+          <span>Ask AI</span>
+        </button>
+      )}
+    </div>
+  );
+}
+
+function SparklesIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" />
+      <path d="M19 3v4M21 5h-4M5 17v4M7 19H3" />
+    </svg>
+  );
+}
+
+function CloseIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M18 6L6 18M6 6l12 12" />
+    </svg>
+  );
+}
+
+function SendIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M22 2L11 13" />
+      <path d="M22 2L15 22l-4-9-9-4 20-7z" />
+    </svg>
+  );
+}
