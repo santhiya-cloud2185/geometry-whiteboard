@@ -26,7 +26,7 @@ function createMockProvider(
 
 test('DRAW: validates and returns draw_circle tool call', async () => {
   const provider = createMockProvider(async (input) => {
-    assert.ok(Array.isArray(input.tools) && input.tools.length === 9);
+    assert.ok(Array.isArray(input.tools) && input.tools.length === 10);
     return {
       text: 'Drawing a circle at (100, 100) with radius 50.',
       toolCalls: [{ name: 'draw_circle', args: { x: 100, y: 100, radius: 50 } }],

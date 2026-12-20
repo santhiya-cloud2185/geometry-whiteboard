@@ -10,8 +10,14 @@ import { defaultModelRegistry, type ModelRegistry } from './modelRegistry';
 import type { AIProvider } from './types';
 import {
   defaultWhiteboardToolRegistry,
+  type GeminiFunctionDeclaration,
   type WhiteboardToolRegistry,
 } from './whiteboardToolRegistry';
+import {
+  defaultWhiteboardMcpClient,
+  type WhiteboardMcpClient,
+} from '../mcp/client/whiteboardMcpClient';
+import { mcpToolsToGeminiDeclarations } from '../mcp/adapters/mcpToGeminiAdapter';
 
 const EDIT_ACTION_TYPES: ReadonlySet<WhiteboardAction['type']> = new Set([
   'erase',
@@ -124,7 +130,8 @@ export function validateWhiteboardAction(
 export class AgentOrchestrator {
   constructor(
     private readonly registry: ModelRegistry = defaultModelRegistry,
-    private readonly toolRegistry: WhiteboardToolRegistry = defaultWhiteboardToolRegistry
+    private readonly toolRegistry: WhiteboardToolRegistry = defaultWhiteboardToolRegistry,
+    private readonly mcpClient: WhiteboardMcpClient = defaultWhiteboardMcpClient
   ) {}
 
   private resolveProvider(providerId?: AgentOrchestrationRequest['providerId']): AIProvider | undefined {
@@ -163,39 +170,52 @@ export class AgentOrchestrator {
     const models = provider.getModels();
     const modelId = request.modelId?.trim() || models[0]?.id || '';
 
+    let tools: GeminiFunctionDeclaration[];
+    let mcpAvailable = false;
+    try {
+      const mcpTools = await this.mcpClient.listTools();
+      tools = mcpToolsToGeminiDeclarations(mcpTools);
+      mcpAvailable = true;
+    } catch {
+      tools = this.toolRegistry.toGeminiFunctionDeclarations();
+    }
+
     const aiResult = await provider.generate({
       modelId,
       systemInstruction: SYSTEM_INSTRUCTION,
       messages: [{ role: 'user', content: instruction }],
-      tools: this.toolRegistry.toGeminiFunctionDeclarations(),
+      tools,
     });
 
     if (aiResult.toolCalls && aiResult.toolCalls.length > 0) {
-      return this.validateToolCalls(aiResult.toolCalls, aiResult.text, instruction);
+      return this.validateToolCalls(aiResult.toolCalls, aiResult.text, instruction, mcpAvailable);
     }
 
     return this.parseTextResponse(aiResult.text, instruction);
   }
 
-  private validateToolCalls(
+  private async validateToolCalls(
     toolCalls: NonNullable<Awaited<ReturnType<AIProvider['generate']>>['toolCalls']>,
     responseText: string,
-    instruction: string
-  ): AgentOrchestrationResponse {
+    instruction: string,
+    useMcp: boolean
+  ): Promise<AgentOrchestrationResponse> {
     const validationErrors: string[] = [];
     const proposedActions: WhiteboardAction[] = [];
 
-    toolCalls.forEach((call, idx) => {
-      const { action, error } = this.toolRegistry.validateAction(
-        { type: call.name, params: call.args },
-        idx
-      );
+    for (let idx = 0; idx < toolCalls.length; idx++) {
+      const call = toolCalls[idx];
+      if (!call) continue;
+      const { action, error } = useMcp
+        ? await this.mcpClient.callTool(call.name, call.args)
+        : this.toolRegistry.validateAction({ type: call.name, params: call.args }, idx);
+
       if (action) {
         proposedActions.push(action);
       } else if (error) {
         validationErrors.push(error);
       }
-    });
+    }
 
     const intent = inferIntentFromActions(proposedActions, instruction);
 
