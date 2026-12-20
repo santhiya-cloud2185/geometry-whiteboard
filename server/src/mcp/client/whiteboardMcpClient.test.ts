@@ -1,7 +1,35 @@
+import path from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { WhiteboardMcpClient } from './whiteboardMcpClient';
+import {
+  WhiteboardMcpClient,
+  resolveMcpServerLaunchConfig,
+} from './whiteboardMcpClient';
 import { mcpToolsToGeminiDeclarations } from '../adapters/mcpToGeminiAdapter';
+
+test('resolveMcpServerLaunchConfig: development uses tsx and stdioEntry.ts relative to module', () => {
+  const baseDir = path.resolve('/app/server/src/mcp/client');
+  const config = resolveMcpServerLaunchConfig({
+    nodeEnv: 'development',
+    baseDir,
+  });
+
+  assert.equal(config.command, process.execPath);
+  assert.equal(config.args.length, 2);
+  assert.match(config.args[0] ?? '', /tsx[\\/]dist[\\/]cli\.mjs$/);
+  assert.equal(config.args[1], path.resolve(baseDir, '../server/stdioEntry.ts'));
+});
+
+test('resolveMcpServerLaunchConfig: production uses process.execPath and stdioEntry.js directly', () => {
+  const baseDir = path.resolve('/app/server/dist/mcp/client');
+  const config = resolveMcpServerLaunchConfig({
+    nodeEnv: 'production',
+    baseDir,
+  });
+
+  assert.equal(config.command, process.execPath);
+  assert.deepEqual(config.args, [path.resolve(baseDir, '../server/stdioEntry.js')]);
+});
 
 test('WhiteboardMcpClient: persistent connection, tools/list, Gemini adapter, tools/call, and close', async () => {
   const client = new WhiteboardMcpClient();

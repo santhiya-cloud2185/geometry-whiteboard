@@ -14,6 +14,50 @@ export interface McpToolCallResult {
   error?: string;
 }
 
+export interface McpServerLaunchConfig {
+  command: string;
+  args: string[];
+}
+
+export interface ResolveMcpLaunchOptions {
+  nodeEnv?: string;
+  serverEntryPath?: string;
+  baseDir?: string;
+}
+
+/**
+ * Resolves the command and arguments used to launch the Geometry Whiteboard
+ * MCP stdio server, independent of `process.cwd()`.
+ */
+export function resolveMcpServerLaunchConfig(
+  options: ResolveMcpLaunchOptions = {}
+): McpServerLaunchConfig {
+  const nodeEnv = options.nodeEnv ?? process.env.NODE_ENV;
+  const isProduction = nodeEnv === 'production';
+  const baseDir = options.baseDir ?? __dirname;
+
+  if (isProduction) {
+    const entryPath =
+      options.serverEntryPath ?? path.resolve(baseDir, '../server/stdioEntry.js');
+    return {
+      command: process.execPath,
+      args: [entryPath],
+    };
+  }
+
+  const entryPath =
+    options.serverEntryPath ?? path.resolve(baseDir, '../server/stdioEntry.ts');
+  const tsxCli = path.resolve(
+    path.dirname(require.resolve('tsx/package.json')),
+    'dist/cli.mjs'
+  );
+
+  return {
+    command: process.execPath,
+    args: [tsxCli, entryPath],
+  };
+}
+
 /**
  * Persistent MCP client that connects to the Geometry Whiteboard MCP server
  * over stdio, discovers tools via tools/list, and invokes tools via tools/call.
@@ -22,22 +66,19 @@ export class WhiteboardMcpClient {
   private client: Client | null = null;
   private connectPromise: Promise<void> | null = null;
 
-  constructor(
-    private readonly serverEntryPath: string = path.resolve(
-      process.cwd(),
-      'server/src/mcp/server/stdioEntry.ts'
-    )
-  ) {}
+  constructor(private readonly serverEntryPath?: string) {}
 
   async connect(): Promise<void> {
     if (this.client) return;
     if (this.connectPromise) return this.connectPromise;
 
     this.connectPromise = (async () => {
-      const tsxCli = path.resolve(process.cwd(), 'node_modules/tsx/dist/cli.mjs');
+      const { command, args } = resolveMcpServerLaunchConfig({
+        serverEntryPath: this.serverEntryPath,
+      });
       const transport = new StdioClientTransport({
-        command: process.execPath,
-        args: [tsxCli, this.serverEntryPath],
+        command,
+        args,
       });
 
       const client = new Client({
