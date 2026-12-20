@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { AgentOrchestrator } from './agentOrchestrator';
 import { ModelRegistry } from './modelRegistry';
+import { defaultWhiteboardMcpClient } from '../mcp/client/whiteboardMcpClient';
 import type { AIGenerateInput, AIGenerateResult, AIModelInfo, AIProvider } from './types';
 
 function createMockProvider(
@@ -139,4 +140,8 @@ test('Distinguishes ambiguous DRAW request without tool calls from EXPLAIN', asy
   assert.deepEqual(result.proposedActions, []);
   assert.equal(result.validationErrors.length, 1);
   assert.match(result.validationErrors[0] ?? '', /No valid tool calls/i);
+});
+
+test.after(async () => {
+  await defaultWhiteboardMcpClient.close();
 });

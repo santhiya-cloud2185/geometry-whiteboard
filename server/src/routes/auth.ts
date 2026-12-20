@@ -34,9 +34,15 @@ function safeTimingEqual(a: string, b: string): boolean {
 export function createAuthRouter(): Router {
   const router = Router();
 
-  router.get('/google/login', (_req: Request, res: Response) => {
+  router.get('/google/login', (req: Request, res: Response) => {
     try {
       const config = getAuthConfig();
+      const redirectUrl = new URL(config.googleRedirectUri);
+      if (req.hostname && req.hostname !== redirectUrl.hostname) {
+        res.redirect(`${redirectUrl.origin}${req.originalUrl}`);
+        return;
+      }
+
       const oauth2Client = new OAuth2Client(
         config.googleClientId,
         config.googleClientSecret,
