@@ -1,6 +1,6 @@
 import path from 'node:path';
-import { Client } from '@modelcontextprotocol/client';
-import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import type { WhiteboardAction } from '@geometry-whiteboard/shared';
 
 export interface McpToolDefinition {
@@ -128,8 +128,13 @@ export class WhiteboardMcpClient {
         arguments: args,
       });
 
-      const firstText = result.content.find(
-        (item): item is { type: 'text'; text: string } => item.type === 'text'
+      const contentItems = Array.isArray(result.content) ? result.content : [];
+      const firstText = contentItems.find(
+        (item: unknown): item is { type: 'text'; text: string } =>
+          typeof item === 'object' &&
+          item !== null &&
+          (item as { type?: unknown }).type === 'text' &&
+          typeof (item as { text?: unknown }).text === 'string'
       )?.text;
 
       if (result.isError) {

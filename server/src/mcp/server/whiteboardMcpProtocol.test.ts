@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { Client } from '@modelcontextprotocol/client';
-import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
 const EXPECTED_TOOLS = [
   'draw_circle',
@@ -45,9 +45,10 @@ test('MCP protocol: tools/list, tools/call (valid & invalid), and graceful shutd
       arguments: { x: 100, y: 120, radius: 50, label: 'C1' },
     });
     assert.notEqual(callResult.isError, true);
-    const firstContent = callResult.content[0];
+    assert.ok(Array.isArray(callResult.content));
+    const firstContent = callResult.content[0] as { type?: string; text?: string } | undefined;
     assert.equal(firstContent?.type, 'text');
-    const action = JSON.parse((firstContent as { type: 'text'; text: string }).text);
+    const action = JSON.parse(firstContent?.text ?? '');
     assert.deepEqual(action, {
       type: 'draw_circle',
       params: { x: 100, y: 120, radius: 50, label: 'C1' },
