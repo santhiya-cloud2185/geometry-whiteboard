@@ -8,6 +8,7 @@ import type {
   WhiteboardAction,
 } from '@geometry-whiteboard/shared';
 import type { LessonAlignment } from '@/types/whiteboard';
+import { FormattedLessonContent } from './FormattedLessonContent';
 
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
@@ -273,13 +274,17 @@ export function AskAiAssistant({
                   }`}
                 >
                   <div
-                    className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-sm leading-relaxed whitespace-pre-wrap ${
+                    className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed ${
                       message.role === 'user'
-                        ? 'rounded-br-sm bg-slate-900 text-white'
+                        ? 'whitespace-pre-wrap rounded-br-sm bg-slate-900 text-white'
                         : 'rounded-bl-sm bg-slate-100 text-slate-800'
                     }`}
                   >
-                    {message.content}
+                    {message.role === 'assistant' ? (
+                      <FormattedLessonContent content={message.content} />
+                    ) : (
+                      message.content
+                    )}
                   </div>
                 </div>
               ))
