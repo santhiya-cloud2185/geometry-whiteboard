@@ -958,8 +958,11 @@ export class FabricWhiteboardEngine implements WhiteboardEngineAdapter {
     const errors: string[] = [];
     const contentObjects: FabricObject[] = [];
     const PADDING = 24;
+    const STEP_INDENT = 14;
+    const EQUATION_INDENT = 20;
     const TEXT_WIDTH = 460;
     let cursorY = PADDING;
+    let maxContentRight = PADDING + TEXT_WIDTH;
 
     const addTextBlock = (
       text: string,
@@ -971,17 +974,23 @@ export class FabricWhiteboardEngine implements WhiteboardEngineAdapter {
         gapAfter?: number;
       }
     ) => {
+      const left = opts.left ?? PADDING;
       const box = new Textbox(text, {
-        left: opts.left ?? PADDING,
+        originX: 'left',
+        originY: 'top',
+        left,
         top: cursorY,
-        width: TEXT_WIDTH - ((opts.left ?? PADDING) - PADDING),
+        width: TEXT_WIDTH - (left - PADDING),
         fontSize: opts.fontSize,
         fontWeight: opts.fontWeight ?? 'normal',
         fill: opts.fill,
         splitByGrapheme: false,
       });
+      box.initDimensions();
+      box.setCoords();
       contentObjects.push(box);
-      const height = box.height ?? box.calcTextHeight();
+      const height = Math.max(box.height ?? 0, box.calcTextHeight());
+      maxContentRight = Math.max(maxContentRight, left + (box.width ?? 0));
       cursorY += height + (opts.gapAfter ?? 10);
     };
 
@@ -989,22 +998,23 @@ export class FabricWhiteboardEngine implements WhiteboardEngineAdapter {
       fontSize: 24,
       fill: '#0f172a',
       fontWeight: 'bold',
-      gapAfter: 8,
+      gapAfter: 10,
     });
 
-    if (lesson.summary) {
+    if (lesson.summary?.trim()) {
       addTextBlock(lesson.summary, {
         fontSize: 15,
         fill: '#475569',
-        gapAfter: 16,
+        gapAfter: 18,
       });
     }
 
     const endIdx = showAll
       ? lesson.steps.length - 1
       : Math.min(Math.max(stepIndex, 0), lesson.steps.length - 1);
-
-    let maxContentRight = PADDING + TEXT_WIDTH;
+    const hasConclusion = Boolean(
+      lesson.conclusion?.trim() && (showAll || endIdx === lesson.steps.length - 1)
+    );
 
     for (let i = 0; i <= endIdx; i++) {
       const step = lesson.steps[i];
@@ -1017,18 +1027,18 @@ export class FabricWhiteboardEngine implements WhiteboardEngineAdapter {
         gapAfter: 6,
       });
 
-      if (step.explanation) {
+      if (step.explanation?.trim()) {
         addTextBlock(step.explanation, {
-          left: PADDING + 12,
+          left: PADDING + STEP_INDENT,
           fontSize: 14,
           fill: '#334155',
           gapAfter: 8,
         });
       }
 
-      if (step.equation) {
+      if (step.equation?.trim()) {
         addTextBlock(step.equation, {
-          left: PADDING + 12,
+          left: PADDING + EQUATION_INDENT,
           fontSize: 16,
           fill: '#0369a1',
           fontWeight: 'bold',
@@ -1059,10 +1069,10 @@ export class FabricWhiteboardEngine implements WhiteboardEngineAdapter {
 
           const diagWidth = Math.max(1, maxX - minX);
           const diagHeight = Math.max(1, maxY - minY);
-          const maxDiagWidth = TEXT_WIDTH - 24;
+          const maxDiagWidth = TEXT_WIDTH - STEP_INDENT * 2;
           const scale = diagWidth > maxDiagWidth ? maxDiagWidth / diagWidth : 1;
 
-          const offsetX = PADDING + 12 - minX * scale;
+          const offsetX = PADDING + STEP_INDENT - minX * scale;
           const offsetY = cursorY + 4 - minY * scale;
 
           for (const obj of diagramObjects) {
@@ -1078,21 +1088,23 @@ export class FabricWhiteboardEngine implements WhiteboardEngineAdapter {
 
           maxContentRight = Math.max(
             maxContentRight,
-            PADDING + 12 + diagWidth * scale
+            PADDING + STEP_INDENT + diagWidth * scale
           );
-          cursorY += diagHeight * scale + 18;
+          cursorY += diagHeight * scale + 16;
         }
       }
 
-      cursorY += 8;
+      if (i < endIdx || hasConclusion) {
+        cursorY += 10;
+      }
     }
 
-    if (lesson.conclusion && (showAll || endIdx === lesson.steps.length - 1)) {
+    if (hasConclusion && lesson.conclusion) {
       addTextBlock(`Conclusion: ${lesson.conclusion}`, {
         fontSize: 16,
         fill: '#047857',
         fontWeight: 'bold',
-        gapAfter: 8,
+        gapAfter: 4,
       });
     }
 
@@ -1100,6 +1112,8 @@ export class FabricWhiteboardEngine implements WhiteboardEngineAdapter {
     const cardHeight = cursorY + PADDING;
 
     const cardBg = new Rect({
+      originX: 'left',
+      originY: 'top',
       left: 0,
       top: 0,
       width: cardWidth,
@@ -1112,6 +1126,8 @@ export class FabricWhiteboardEngine implements WhiteboardEngineAdapter {
     });
 
     const group = new Group([cardBg, ...contentObjects], {
+      originX: 'left',
+      originY: 'top',
       left: 32,
       top: 24,
       subTargetCheck: false,
