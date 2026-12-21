@@ -154,7 +154,7 @@ export function createAuthRouter(): Router {
 
       res.cookie(SESSION_COOKIE_NAME, sessionToken, {
         httpOnly: true,
-        sameSite: 'lax',
+        sameSite: config.isProduction ? 'none' : 'lax',
         secure: config.isProduction,
         maxAge: SESSION_TTL_MS,
         path: '/',
@@ -212,7 +212,7 @@ export function createAuthRouter(): Router {
 
       res.clearCookie(SESSION_COOKIE_NAME, {
         httpOnly: true,
-        sameSite: 'lax',
+        sameSite: config.isProduction ? 'none' : 'lax',
         secure: config.isProduction,
         path: '/',
       });
@@ -299,7 +299,7 @@ export function createAuthRouter(): Router {
     const sessionToken = createSession(user, config.sessionSecret);
     res.cookie(SESSION_COOKIE_NAME, sessionToken, {
       httpOnly: true,
-      sameSite: 'lax',
+      sameSite: config.isProduction ? 'none' : 'lax',
       secure: config.isProduction,
       maxAge: SESSION_TTL_MS,
       path: '/',
@@ -338,7 +338,7 @@ export function createAuthRouter(): Router {
     const sessionToken = createSession(user, config.sessionSecret);
     res.cookie(SESSION_COOKIE_NAME, sessionToken, {
       httpOnly: true,
-      sameSite: 'lax',
+      sameSite: config.isProduction ? 'none' : 'lax',
       secure: config.isProduction,
       maxAge: SESSION_TTL_MS,
       path: '/',
