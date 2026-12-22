@@ -79,7 +79,7 @@ function renderMathInline(expr: string, keyPrefix: string): React.ReactNode {
   }
 
   return (
-    <span className="font-serif italic tracking-[0.01em] text-slate-900">
+    <span className="font-teaching-math italic tracking-[0.015em] text-sky-900">
       {parts}
     </span>
   );
@@ -100,7 +100,7 @@ function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
 
     if (token.startsWith('$$') && token.endsWith('$$')) {
       nodes.push(
-        <span key={key} className="my-1.5 block rounded-lg bg-white/80 px-2.5 py-1.5 text-center font-serif text-[14px] text-slate-900">
+        <span key={key} className="font-teaching-math my-1.5 block rounded-lg border border-sky-200/80 bg-sky-50/80 px-2.5 py-1.5 text-center text-[15px] font-semibold text-sky-900">
           {renderMathInline(token.slice(2, -2), key)}
         </span>
       );
@@ -188,7 +188,7 @@ export function FormattedLessonContent({ content }: FormattedLessonContentProps)
       blocks.push(
         <div
           key={`math-${i}`}
-          className="my-2 rounded-lg border border-slate-200/80 bg-white/80 px-3 py-2 text-center font-serif text-[14px] leading-relaxed text-slate-900"
+          className="font-teaching-math my-2 rounded-lg border border-sky-200/80 bg-sky-50/80 px-3 py-2 text-center text-[15px] font-semibold leading-relaxed text-sky-900"
         >
           {renderMathInline(mathLines.join(' '), `math-${i}`)}
         </div>
@@ -204,10 +204,10 @@ export function FormattedLessonContent({ content }: FormattedLessonContentProps)
       const text = headingMatch[2];
       const headingClass =
         level === 1
-          ? 'mt-2.5 mb-1 text-[15px] font-semibold tracking-tight text-slate-900'
+          ? 'font-teaching-heading mt-2.5 mb-1 text-[17px] font-bold tracking-tight text-slate-900'
           : level === 2
-            ? 'mt-2.5 mb-1 text-[14px] font-semibold text-slate-900'
-            : 'mt-2 mb-0.5 text-[13.5px] font-semibold text-slate-800';
+            ? 'font-teaching-heading mt-2.5 mb-1 text-[16px] font-bold text-slate-900'
+            : 'font-teaching-heading mt-2 mb-0.5 text-[15px] font-bold text-slate-800';
       blocks.push(
         <h4 key={`h-${i}`} className={headingClass}>
           {renderInline(text, `h-${i}`)}
@@ -257,6 +257,30 @@ export function FormattedLessonContent({ content }: FormattedLessonContentProps)
       continue;
     }
 
+    // Definition / Important / Conclusion callout
+    const calloutMatch = trimmed.match(
+      /^(?:\*\*)?(Definition|Important|Key Point|Note|Tip|Formula|Theorem|Rule|Summary|Conclusion)(?:\*\*)?:?\s*(?:\*\*)?:?\s*(.+)$/i
+    );
+    if (calloutMatch && calloutMatch[1] && calloutMatch[2]) {
+      const label = calloutMatch[1];
+      const isNoteOrTip = /^(note|tip)$/i.test(label);
+      blocks.push(
+        <div
+          key={`def-${i}`}
+          className={`my-1.5 rounded-lg border-l-3 px-2.5 py-1.5 text-[13.5px] leading-[1.55] ${
+            isNoteOrTip
+              ? 'border-amber-400 bg-amber-50/90 text-amber-950'
+              : 'border-emerald-500 bg-emerald-50/90 text-emerald-950'
+          }`}
+        >
+          <span className="font-semibold">{label}: </span>
+          {renderInline(calloutMatch[2], `def-${i}`)}
+        </div>
+      );
+      i += 1;
+      continue;
+    }
+
     // Paragraph
     const paraLines: string[] = [trimmed];
     const start = i;
@@ -277,7 +301,7 @@ export function FormattedLessonContent({ content }: FormattedLessonContentProps)
   }
 
   return (
-    <div className="space-y-2 text-[13.5px] leading-[1.65] text-slate-800 antialiased">
+    <div className="font-teaching-body space-y-2 text-[14px] leading-[1.65] text-slate-800 antialiased">
       {blocks}
     </div>
   );

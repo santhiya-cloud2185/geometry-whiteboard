@@ -91,3 +91,15 @@
     animation: none;
   }
 }
+
+.font-teaching-heading {
+  font-family: "Patrick Hand", "Kalam", "Segoe Print", "Bradley Hand", "Chalkboard SE", cursive, sans-serif;
+}
+
+.font-teaching-body {
+  font-family: "Kalam", "Patrick Hand", "Segoe Print", "Noteworthy", system-ui, sans-serif;
+}
+
+.font-teaching-math {
+  font-family: "STIX Two Math", "Cambria Math", "Times New Roman", Georgia, serif;
+}

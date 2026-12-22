@@ -19,6 +19,7 @@ interface TopToolbarProps {
   whiteboardTitle: string;
   saveStatus: SaveStatus;
   onTitleChange: (title: string) => void;
+  onNewWhiteboard: () => void;
   onSave: () => void;
   onOpenMyWork: () => void;
   onUndo: () => void;
@@ -33,6 +34,7 @@ export function TopToolbar({
   whiteboardTitle,
   saveStatus,
   onTitleChange,
+  onNewWhiteboard,
   onSave,
   onOpenMyWork,
   onUndo,
@@ -54,6 +56,26 @@ export function TopToolbar({
           aria-label="Whiteboard title"
           className="w-36 truncate rounded-lg border border-transparent bg-transparent px-1.5 py-1 text-base font-semibold tracking-tight text-slate-900 transition hover:border-slate-200 focus:border-indigo-300 focus:bg-white focus:outline-none sm:w-52"
         />
+        <button
+          type="button"
+          onClick={onNewWhiteboard}
+          title="New Whiteboard"
+          aria-label="New Whiteboard"
+          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 shadow-xs transition hover:bg-slate-50 hover:text-slate-900"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="h-4 w-4"
+            aria-hidden="true"
+          >
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+        </button>
       </div>
 
       {/* Right: Backend Status, History, Save, My Work, Export, Fullscreen */}
