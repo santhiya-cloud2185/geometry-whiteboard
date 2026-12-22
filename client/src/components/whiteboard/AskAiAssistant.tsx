@@ -447,15 +447,17 @@ export function AskAiAssistant({
 
       {/* Floating trigger button */}
       {!isOpen && (
-        <button
-          type="button"
-          onClick={() => setIsOpen(true)}
-          aria-label="Open Ask AI assistant"
-          className="pointer-events-auto flex items-center gap-2 rounded-full border border-slate-200/90 bg-white/95 px-4 py-2.5 text-sm font-medium text-slate-800 shadow-lg backdrop-blur-md transition hover:border-slate-300 hover:bg-slate-50 active:scale-[0.98]"
-        >
-          <SparklesIcon className="h-4 w-4 text-slate-900" />
-          <span>Ask AI</span>
-        </button>
+        <div className="ask-ai-glow-wrap pointer-events-auto shadow-lg transition active:scale-[0.98]">
+          <button
+            type="button"
+            onClick={() => setIsOpen(true)}
+            aria-label="Open Ask AI assistant"
+            className="flex items-center gap-2 rounded-full bg-white/95 px-4 py-2.5 text-sm font-medium text-slate-800 backdrop-blur-md transition hover:bg-white focus-visible:outline-none"
+          >
+            <SparklesIcon className="h-4 w-4 text-slate-900" />
+            <span>Ask AI</span>
+          </button>
+        </div>
       )}
     </div>
   );
