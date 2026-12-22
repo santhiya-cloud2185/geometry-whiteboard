@@ -36,13 +36,25 @@ async function startServer(): Promise<void> {
   });
 
   const { createApp } = await import('./app.js');
+  const { closeDatabasePool } = await import('./db/pool.js');
 
   const port = Number(process.env.PORT) || 4000;
   const app = createApp();
 
-  app.listen(port, () => {
+  const server = app.listen(port, () => {
     console.log(`Geometry Whiteboard server listening on http://localhost:${port}`);
   });
+
+  const shutdown = async (signal: string) => {
+    console.log(`[server] Received ${signal}, shutting down gracefully...`);
+    server.close(async () => {
+      await closeDatabasePool();
+      process.exit(0);
+    });
+  };
+
+  process.on('SIGINT', () => void shutdown('SIGINT'));
+  process.on('SIGTERM', () => void shutdown('SIGTERM'));
 }
 
 void startServer();

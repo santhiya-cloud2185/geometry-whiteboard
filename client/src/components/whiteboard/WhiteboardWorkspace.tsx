@@ -3,12 +3,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DEFAULT_TOOL_STYLE } from '@/constants/whiteboard';
 import { createWhiteboardEngine } from '@/lib/whiteboard/engineAdapter';
-import { TopToolbar } from '@/components/whiteboard/TopToolbar';
+import { TopToolbar, type SaveStatus } from '@/components/whiteboard/TopToolbar';
 import { LeftToolbar } from '@/components/whiteboard/LeftToolbar';
 import { WhiteboardCanvas } from '@/components/whiteboard/WhiteboardCanvas';
 import { SelectionStyleBar } from '@/components/whiteboard/SelectionStyleBar';
 import { CanvasSettingsPopover } from '@/components/whiteboard/CanvasSettingsPopover';
-import { AskAiAssistant } from '@/components/whiteboard/AskAiAssistant';
+import { AskAiAssistant, type ChatMessage } from '@/components/whiteboard/AskAiAssistant';
+import { MyWorkModal } from '@/components/whiteboard/MyWorkModal';
+import {
+  createSavedWhiteboard,
+  getSavedWhiteboard,
+  getWhiteboardMessages,
+  saveWhiteboardMessage,
+  updateSavedWhiteboard,
+} from '@/lib/whiteboard/whiteboardApi';
 import { ClearCanvasDialog } from '@/components/whiteboard/ClearCanvasDialog';
 import { ExportPngDialog } from '@/components/whiteboard/ExportPngDialog';
 import {
@@ -399,6 +407,77 @@ export function WhiteboardWorkspace() {
     pendingExportDataUrl,
   ]);
 
+  const [activeWhiteboardId, setActiveWhiteboardId] = useState<string | null>(null);
+  const [whiteboardTitle, setWhiteboardTitle] = useState('Untitled Whiteboard');
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
+  const [isMyWorkOpen, setIsMyWorkOpen] = useState(false);
+  const [loadedMessages, setLoadedMessages] = useState<ChatMessage[] | undefined>(undefined);
+  const loadRequestIdRef = useRef(0);
+
+  const handleSaveWhiteboard = useCallback(async () => {
+    const canvasState = engine.exportJson();
+    if (!canvasState) return;
+    setSaveStatus('saving');
+    try {
+      if (activeWhiteboardId) {
+        const updated = await updateSavedWhiteboard(activeWhiteboardId, {
+          title: whiteboardTitle,
+          canvasState,
+        });
+        setWhiteboardTitle(updated.title);
+      } else {
+        const created = await createSavedWhiteboard(whiteboardTitle, canvasState);
+        setActiveWhiteboardId(created.id);
+        setWhiteboardTitle(created.title);
+      }
+      setSaveStatus('saved');
+    } catch {
+      setSaveStatus('error');
+    }
+  }, [activeWhiteboardId, engine, whiteboardTitle]);
+
+  const handleOpenWhiteboard = useCallback(
+    async (id: string) => {
+      const requestId = ++loadRequestIdRef.current;
+      try {
+        const [wb, history] = await Promise.all([
+          getSavedWhiteboard(id),
+          getWhiteboardMessages(id),
+        ]);
+        if (requestId !== loadRequestIdRef.current) return;
+
+        await engine.loadJson(wb.canvasState ?? {});
+
+        setActiveWhiteboardId(wb.id);
+        setWhiteboardTitle(wb.title);
+        setSaveStatus('saved');
+        setLoadedMessages(
+          history.messages
+            .filter((m): m is typeof m & { role: 'user' | 'assistant' } => m.role !== 'system')
+            .map((m) => ({
+              id: m.id,
+              role: m.role,
+              content: m.content,
+              createdAt: new Date(m.createdAt).getTime(),
+            }))
+        );
+      } catch {
+        setSaveStatus('error');
+      }
+    },
+    [engine]
+  );
+
+  const handlePersistMessage = useCallback(
+    (role: 'user' | 'assistant', content: string) => {
+      if (!activeWhiteboardId) return;
+      void saveWhiteboardMessage(activeWhiteboardId, role, content).catch(() => {
+        // Non-blocking persistence error
+      });
+    },
+    [activeWhiteboardId]
+  );
+
   return (
     <div
       ref={workspaceRef}
@@ -407,6 +486,11 @@ export function WhiteboardWorkspace() {
       <TopToolbar
         historyState={historyState}
         isFullscreen={isFullscreen}
+        whiteboardTitle={whiteboardTitle}
+        saveStatus={saveStatus}
+        onTitleChange={setWhiteboardTitle}
+        onSave={() => void handleSaveWhiteboard()}
+        onOpenMyWork={() => setIsMyWorkOpen(true)}
         onUndo={handleUndo}
         onRedo={handleRedo}
         onExport={handleExport}
@@ -461,9 +545,18 @@ export function WhiteboardWorkspace() {
             onExecuteActions={handleExecuteAiActions}
             onRenderLessonStep={handleRenderLessonStep}
             onSetLessonAlignment={handleSetLessonAlignment}
+            initialMessages={loadedMessages}
+            onPersistMessage={handlePersistMessage}
           />
         </main>
       </div>
+
+      <MyWorkModal
+        isOpen={isMyWorkOpen}
+        activeWhiteboardId={activeWhiteboardId}
+        onClose={() => setIsMyWorkOpen(false)}
+        onOpenWhiteboard={(id) => void handleOpenWhiteboard(id)}
+      />
 
       <ClearCanvasDialog
         isOpen={isClearDialogOpen}

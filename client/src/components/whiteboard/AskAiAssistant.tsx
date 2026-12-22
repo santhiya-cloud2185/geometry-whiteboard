@@ -28,6 +28,8 @@ export interface AskAiAssistantProps {
     errors: string[];
   };
   onSetLessonAlignment: (alignment: LessonAlignment) => void;
+  initialMessages?: ChatMessage[];
+  onPersistMessage?: (role: 'user' | 'assistant', content: string) => void;
 }
 
 export interface ChatMessage {
@@ -47,6 +49,8 @@ export function AskAiAssistant({
   onExecuteActions,
   onRenderLessonStep,
   onSetLessonAlignment,
+  initialMessages,
+  onPersistMessage,
 }: AskAiAssistantProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -60,6 +64,12 @@ export function AskAiAssistant({
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
+
+  useEffect(() => {
+    if (initialMessages !== undefined) {
+      setMessages(initialMessages);
+    }
+  }, [initialMessages]);
 
   useEffect(() => {
     if (isOpen) {
@@ -88,6 +98,7 @@ export function AskAiAssistant({
     };
 
     setMessages((prev) => [...prev, userMessage]);
+    onPersistMessage?.('user', userMessage.content);
     if (!rawText) {
       setInputValue('');
     }
@@ -174,6 +185,7 @@ export function AskAiAssistant({
         createdAt: Date.now(),
       };
       setMessages((prev) => [...prev, assistantMessage]);
+      onPersistMessage?.('assistant', assistantMessage.content);
     } catch (err) {
       setError(
         err instanceof Error
