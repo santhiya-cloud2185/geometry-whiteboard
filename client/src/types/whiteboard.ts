@@ -159,6 +159,8 @@ export interface WhiteboardEngineAdapter {
   subscribeHistory(listener: (state: WhiteboardHistoryState) => void): () => void;
   subscribeSelection(listener: (hasSelection: boolean) => void): () => void;
   exportAsPng(background: CanvasBackgroundType): string | null;
+  exportJson(): Record<string, unknown> | null;
+  loadJson(data: Record<string, unknown>): Promise<void>;
   executeAiActions(actions: WhiteboardAction[]): {
     executedCount: number;
     errors: string[];

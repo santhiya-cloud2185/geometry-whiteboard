@@ -11,9 +11,16 @@ import {
 } from '@/components/whiteboard/WhiteboardIcons';
 import type { WhiteboardHistoryState } from '@/types/whiteboard';
 
+export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
+
 interface TopToolbarProps {
   historyState: WhiteboardHistoryState;
   isFullscreen: boolean;
+  whiteboardTitle: string;
+  saveStatus: SaveStatus;
+  onTitleChange: (title: string) => void;
+  onSave: () => void;
+  onOpenMyWork: () => void;
   onUndo: () => void;
   onRedo: () => void;
   onExport: () => void;
@@ -23,6 +30,11 @@ interface TopToolbarProps {
 export function TopToolbar({
   historyState,
   isFullscreen,
+  whiteboardTitle,
+  saveStatus,
+  onTitleChange,
+  onSave,
+  onOpenMyWork,
   onUndo,
   onRedo,
   onExport,
@@ -35,16 +47,49 @@ export function TopToolbar({
         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-xs">
           <AcademyLogoIcon className="h-5 w-5" />
         </div>
-        <h1 className="truncate text-base font-semibold tracking-tight text-slate-900">
-          Whiteboard
-        </h1>
+        <input
+          type="text"
+          value={whiteboardTitle}
+          onChange={(e) => onTitleChange(e.target.value)}
+          aria-label="Whiteboard title"
+          className="w-36 truncate rounded-lg border border-transparent bg-transparent px-1.5 py-1 text-base font-semibold tracking-tight text-slate-900 transition hover:border-slate-200 focus:border-indigo-300 focus:bg-white focus:outline-none sm:w-52"
+        />
       </div>
 
-      {/* Right: Backend Status, History, Export, Fullscreen */}
+      {/* Right: Backend Status, History, Save, My Work, Export, Fullscreen */}
       <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
         <div className="hidden xl:block">
           <BackendStatus />
         </div>
+
+        <button
+          type="button"
+          onClick={onOpenMyWork}
+          className="inline-flex h-9 items-center rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50 sm:px-3"
+        >
+          My Work
+        </button>
+
+        <button
+          type="button"
+          onClick={onSave}
+          disabled={saveStatus === 'saving'}
+          className={`inline-flex h-9 items-center rounded-xl px-2.5 text-xs font-semibold shadow-xs transition sm:px-3 ${
+            saveStatus === 'error'
+              ? 'border border-red-200 bg-red-50 text-red-700 hover:bg-red-100'
+              : saveStatus === 'saved'
+                ? 'border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+          } disabled:opacity-60`}
+        >
+          {saveStatus === 'saving'
+            ? 'Saving...'
+            : saveStatus === 'saved'
+              ? 'Saved'
+              : saveStatus === 'error'
+                ? 'Save Error'
+                : 'Save'}
+        </button>
 
         <div
           className="flex items-center rounded-xl border border-slate-200 bg-slate-50/80 p-0.5"

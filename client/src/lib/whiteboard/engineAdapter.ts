@@ -1330,6 +1330,22 @@ export class FabricWhiteboardEngine implements WhiteboardEngineAdapter {
     };
   }
 
+  public exportJson(): Record<string, unknown> | null {
+    if (!this.fabricCanvas) return null;
+    return this.fabricCanvas.toJSON() as Record<string, unknown>;
+  }
+
+  public async loadJson(data: Record<string, unknown>): Promise<void> {
+    if (!this.fabricCanvas) return;
+    if (Object.keys(data).length === 0) {
+      this.fabricCanvas.clear();
+      this.fabricCanvas.renderAll();
+      return;
+    }
+    await this.fabricCanvas.loadFromJSON(data);
+    this.fabricCanvas.renderAll();
+  }
+
   private hasActiveSelection(): boolean {
     if (!this.fabricCanvas || this.activeTool !== 'select') {
       return false;

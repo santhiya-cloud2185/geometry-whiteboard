@@ -5,6 +5,8 @@ import type { ApiErrorResponse, HealthCheckResponse } from '@geometry-whiteboard
 import { createAgentRouter } from './routes/agent';
 import { createAuthRouter } from './routes/auth';
 import { createModelsRouter } from './routes/models';
+import { createWhiteboardsRouter } from './routes/whiteboards';
+import { checkDatabaseHealth } from './db/pool';
 
 /**
  * Creates and configures the Express application instance.
@@ -25,14 +27,17 @@ export function createApp() {
   app.use('/auth', createAuthRouter());
   app.use('/api/models', createModelsRouter());
   app.use('/api/agent', createAgentRouter());
+  app.use('/api/whiteboards', createWhiteboardsRouter());
 
-  app.get('/api/health', (_req: Request, res: Response<HealthCheckResponse>) => {
-    res.status(200).json({
-      status: 'ok',
+  app.get('/api/health', async (_req: Request, res: Response<HealthCheckResponse & { database?: { ok: boolean } }>) => {
+    const db = await checkDatabaseHealth();
+    res.status(db.ok ? 200 : 503).json({
+      status: db.ok ? 'ok' : 'degraded',
       service: 'geometry-whiteboard-server',
       timestamp: new Date().toISOString(),
       uptimeSeconds: Math.round(process.uptime()),
       environment: process.env.NODE_ENV || 'development',
+      database: { ok: db.ok },
     });
   });
 
