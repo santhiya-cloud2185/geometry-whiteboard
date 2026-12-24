@@ -443,7 +443,7 @@ export function WhiteboardWorkspace() {
   ]);
 
   const [activeWhiteboardId, setActiveWhiteboardId] = useState<string | null>(null);
-  const [whiteboardTitle, setWhiteboardTitle] = useState('Untitled Whiteboard');
+  const [whiteboardTitle, setWhiteboardTitle] = useState('Whiteboard');
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
   const [isMyWorkOpen, setIsMyWorkOpen] = useState(false);
   const [loadedMessages, setLoadedMessages] = useState<ChatMessage[] | undefined>(undefined);
@@ -479,7 +479,7 @@ export function WhiteboardWorkspace() {
     engine.resetSession();
     setBackground('plain');
     setActiveWhiteboardId(null);
-    setWhiteboardTitle('Untitled Whiteboard');
+    setWhiteboardTitle('Whiteboard');
     setSaveStatus('idle');
     setLoadedMessages(undefined);
     setIsShapesMenuOpen(false);
