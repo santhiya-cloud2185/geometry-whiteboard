@@ -14,6 +14,7 @@ const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
 
 export interface AskAiAssistantProps {
+  sessionId?: string;
   onExecuteActions: (actions: WhiteboardAction[]) => {
     executedCount: number;
     errors: string[];
@@ -27,9 +28,17 @@ export interface AskAiAssistantProps {
     executedCount: number;
     errors: string[];
   };
+  onRenderAnswer?: (
+    question: string,
+    answer: string
+  ) => {
+    executedCount: number;
+    errors: string[];
+  };
   onSetLessonAlignment: (alignment: LessonAlignment) => void;
   initialMessages?: ChatMessage[];
   onPersistMessage?: (role: 'user' | 'assistant', content: string) => void;
+  onContentChange?: (hasContent: boolean) => void;
 }
 
 export interface ChatMessage {
@@ -46,11 +55,14 @@ const SUGGESTED_PROMPTS = [
 ];
 
 export function AskAiAssistant({
+  sessionId,
   onExecuteActions,
   onRenderLessonStep,
+  onRenderAnswer,
   onSetLessonAlignment,
   initialMessages,
   onPersistMessage,
+  onContentChange,
 }: AskAiAssistantProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -64,12 +76,46 @@ export function AskAiAssistant({
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const sessionIdRef = useRef<string | undefined>(sessionId);
+  const prevSessionIdRef = useRef<string | undefined>(sessionId);
+  const requestAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    sessionIdRef.current = sessionId;
+    if (prevSessionIdRef.current === sessionId) {
+      return;
+    }
+    prevSessionIdRef.current = sessionId;
+
+    requestAbortRef.current?.abort();
+    requestAbortRef.current = null;
+
+    setMessages([]);
+    setInputValue('');
+    setIsLoading(false);
+    setError(null);
+    setActiveLesson(null);
+    setLessonStepIndex(0);
+    setShowAllSteps(false);
+    setLessonAlignment('left');
+  }, [sessionId]);
+
+  useEffect(() => {
+    return () => {
+      requestAbortRef.current?.abort();
+      requestAbortRef.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     if (initialMessages !== undefined) {
       setMessages(initialMessages);
     }
   }, [initialMessages]);
+
+  useEffect(() => {
+    onContentChange?.(messages.length > 0 || activeLesson !== null);
+  }, [activeLesson, messages.length, onContentChange]);
 
   useEffect(() => {
     if (isOpen) {
@@ -89,6 +135,11 @@ export function AskAiAssistant({
   const sendMessage = async (rawText?: string) => {
     const trimmed = (rawText ?? inputValue).trim();
     if (!trimmed || isLoading) return;
+
+    const requestSessionId = sessionIdRef.current;
+    requestAbortRef.current?.abort();
+    const controller = new AbortController();
+    requestAbortRef.current = controller;
 
     const userMessage: ChatMessage = {
       id: `user-${Date.now()}`,
@@ -118,7 +169,12 @@ export function AskAiAssistant({
         },
         credentials: 'include',
         body: JSON.stringify(payload),
+        signal: controller.signal,
       });
+
+      if (controller.signal.aborted || sessionIdRef.current !== requestSessionId) {
+        return;
+      }
 
       if (response.status === 401) {
         setError(
@@ -136,11 +192,16 @@ export function AskAiAssistant({
         } catch {
           // Ignore JSON parse errors on error responses
         }
-        setError(serverMessage);
+        if (!controller.signal.aborted && sessionIdRef.current === requestSessionId) {
+          setError(serverMessage);
+        }
         return;
       }
 
       const data = (await response.json()) as Partial<AgentOrchestrationResponse>;
+      if (controller.signal.aborted || sessionIdRef.current !== requestSessionId) {
+        return;
+      }
       if (
         !data ||
         typeof data.responseText !== 'string' ||
@@ -171,6 +232,12 @@ export function AskAiAssistant({
         setActiveLesson(null);
         const result = onExecuteActions(data.proposedActions);
         executionErrors = result.errors;
+      } else if (chatContent.trim()) {
+        setActiveLesson(null);
+        const result = onRenderAnswer?.(trimmed, chatContent);
+        if (result) {
+          executionErrors = result.errors;
+        }
       }
 
       const allErrors = [...validationErrors, ...executionErrors];
@@ -187,13 +254,21 @@ export function AskAiAssistant({
       setMessages((prev) => [...prev, assistantMessage]);
       onPersistMessage?.('assistant', assistantMessage.content);
     } catch (err) {
+      if (controller.signal.aborted || sessionIdRef.current !== requestSessionId) {
+        return;
+      }
       setError(
         err instanceof Error
           ? `Network error: ${err.message}`
           : 'Unable to reach the AI service. Please check your connection.'
       );
     } finally {
-      setIsLoading(false);
+      if (requestAbortRef.current === controller) {
+        requestAbortRef.current = null;
+      }
+      if (sessionIdRef.current === requestSessionId) {
+        setIsLoading(false);
+      }
     }
   };
 
@@ -447,15 +522,17 @@ export function AskAiAssistant({
 
       {/* Floating trigger button */}
       {!isOpen && (
-        <button
-          type="button"
-          onClick={() => setIsOpen(true)}
-          aria-label="Open Ask AI assistant"
-          className="pointer-events-auto flex items-center gap-2 rounded-full border border-slate-200/90 bg-white/95 px-4 py-2.5 text-sm font-medium text-slate-800 shadow-lg backdrop-blur-md transition hover:border-slate-300 hover:bg-slate-50 active:scale-[0.98]"
-        >
-          <SparklesIcon className="h-4 w-4 text-slate-900" />
-          <span>Ask AI</span>
-        </button>
+        <div className="ask-ai-glow-wrap pointer-events-auto shadow-lg transition active:scale-[0.98]">
+          <button
+            type="button"
+            onClick={() => setIsOpen(true)}
+            aria-label="Open Ask AI assistant"
+            className="flex items-center gap-2 rounded-full bg-white/95 px-4 py-2.5 text-sm font-medium text-slate-800 backdrop-blur-md transition hover:bg-white focus-visible:outline-none"
+          >
+            <SparklesIcon className="h-4 w-4 text-slate-900" />
+            <span>Ask AI</span>
+          </button>
+        </div>
       )}
     </div>
   );

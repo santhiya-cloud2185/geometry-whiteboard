@@ -150,6 +150,8 @@ export interface WhiteboardEngineAdapter {
   redo(): void;
   deleteSelected(): boolean;
   clearCanvas(): void;
+  resetSession(): void;
+  hasContent(): boolean;
   insertImage(dataUrl: string): Promise<boolean>;
   upsertOverlayDrawing(id: string, spec: InstrumentDrawingSpec): void;
   commitOverlayDrawing(id: string): void;
@@ -170,6 +172,10 @@ export interface WhiteboardEngineAdapter {
     stepIndex: number,
     showAll: boolean,
     alignment?: LessonAlignment
+  ): { executedCount: number; errors: string[] };
+  renderAiAnswer(
+    question: string,
+    answer: string
   ): { executedCount: number; errors: string[] };
   setLessonAlignment(alignment: LessonAlignment): void;
 }

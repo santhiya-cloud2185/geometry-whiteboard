@@ -33,3 +33,73 @@
     linear-gradient(to bottom, rgba(148, 163, 184, 0.14) 1px, transparent 1px);
   background-size: 120px 120px, 120px 120px, 24px 24px, 24px 24px;
 }
+
+@keyframes ask-ai-glow-shift {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+.ask-ai-glow-wrap {
+  position: relative;
+  display: inline-flex;
+  border-radius: 9999px;
+  padding: 1.5px;
+  isolation: isolate;
+  background: linear-gradient(
+    120deg,
+    #4285f4,
+    #8b5cf6,
+    #ec4899,
+    #06b6d4,
+    #4285f4
+  );
+  background-size: 300% 300%;
+  animation: ask-ai-glow-shift 5s ease-in-out infinite;
+}
+
+.ask-ai-glow-wrap::before {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: inherit;
+  background-size: 300% 300%;
+  animation: ask-ai-glow-shift 5s ease-in-out infinite;
+  filter: blur(11px);
+  opacity: 0.6;
+  transition: opacity 250ms ease, filter 250ms ease;
+}
+
+.ask-ai-glow-wrap:hover::before,
+.ask-ai-glow-wrap:focus-within::before {
+  opacity: 0.9;
+  filter: blur(14px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ask-ai-glow-wrap,
+  .ask-ai-glow-wrap::before {
+    animation: none;
+  }
+}
+
+.font-teaching-heading {
+  font-family: "Patrick Hand", "Kalam", "Segoe Print", "Bradley Hand", "Chalkboard SE", cursive, sans-serif;
+}
+
+.font-teaching-body {
+  font-family: "Kalam", "Patrick Hand", "Segoe Print", "Noteworthy", system-ui, sans-serif;
+}
+
+.font-teaching-math {
+  font-family: "STIX Two Math", "Cambria Math", "Times New Roman", Georgia, serif;
+}
