@@ -7,10 +7,14 @@ import type {
   WhiteboardAction,
 } from '@geometry-whiteboard/shared';
 import { defaultModelRegistry, type ModelRegistry } from './modelRegistry';
-import type { AIProvider } from './types';
+import {
+  defaultImageGenerationRegistry,
+  type ImageGenerationRegistry,
+} from './image/imageGenerationRegistry';
+import type { ImageDrawingStyle } from './image/types';
+import type { AIChatMessage, AIProvider, AIToolDeclaration } from './types';
 import {
   defaultWhiteboardToolRegistry,
-  type GeminiFunctionDeclaration,
   type WhiteboardToolRegistry,
 } from './whiteboardToolRegistry';
 import {
@@ -18,6 +22,25 @@ import {
   type WhiteboardMcpClient,
 } from '../mcp/client/whiteboardMcpClient';
 import { mcpToolsToGeminiDeclarations } from '../mcp/adapters/mcpToGeminiAdapter';
+import { mcpToolsToOpenAiDeclarations } from '../mcp/adapters/mcpToOpenAiAdapter';
+import {
+  classifyIntentAndContext,
+  findIllustrationSubject,
+} from './conversationContext';
+import {
+  buildDeterministicCircleAction,
+  buildDeterministicRectangleAction,
+  buildDeterministicSquareAction,
+  buildDeterministicTriangleAction,
+  extractColor,
+  extractFillRequest,
+  identifyRequestedShape,
+  parseCircleMeasurement,
+  parseRectangleMeasurement,
+  parseSquareMeasurement,
+  validateShapeMatchesAction,
+} from './geometryUtils';
+import { buildIllustrationActions } from './illustrationBuilder';
 
 const EDIT_ACTION_TYPES: ReadonlySet<WhiteboardAction['type']> = new Set([
   'erase',
@@ -31,6 +54,9 @@ const DRAW_INSTRUCTION_PATTERN =
 const EDIT_INSTRUCTION_PATTERN = /\b(erase|delete|remove|undo|redo|clear)\b/i;
 
 function inferIntentFromInstruction(instruction: string): AgentIntent {
+  if (/^\s*(how\s+(to|do\s+i|can\s+i)|explain|teach|steps|all|wrong)\b/i.test(instruction)) {
+    return 'EXPLAIN';
+  }
   if (EDIT_INSTRUCTION_PATTERN.test(instruction)) {
     return 'EDIT';
   }
@@ -69,7 +95,7 @@ Intents:
 Output JSON schema:
 {
   "intent": "DRAW" | "EDIT" | "EXPLAIN",
-  "responseText": "Short, helpful message for the user.",
+  "responseText": "Short, friendly, conversational message for a school student (no raw JSON or technical metadata).",
   "proposedActions": [ ... ],
   "lesson"?: {
     "topic": "Short lesson title",
@@ -127,11 +153,32 @@ export function validateWhiteboardAction(
  * Provider-agnostic AI Agent Orchestrator for interpreting natural-language
  * whiteboard instructions into structured, validated responses.
  */
+function inferImageDrawingStyle(instruction: string): ImageDrawingStyle {
+  const lower = instruction.toLowerCase();
+  if (/\b(graphite|pencil\s+sketch|charcoal)\b/.test(lower)) {
+    return 'graphite_pencil';
+  }
+  if (/\b(colou?red\s+pencil|crayon)\b/.test(lower)) {
+    return 'coloured_pencil';
+  }
+  if (/\b(watercolou?r|aquarelle)\b/.test(lower)) {
+    return 'watercolour';
+  }
+  if (/\b(digital\s+painting|oil\s+painting|acrylic)\b/.test(lower)) {
+    return 'digital_painting';
+  }
+  if (/\b(line\s+art|ink\s+drawing|outline\s+only)\b/.test(lower)) {
+    return 'line_art';
+  }
+  return 'realistic';
+}
+
 export class AgentOrchestrator {
   constructor(
     private readonly registry: ModelRegistry = defaultModelRegistry,
     private readonly toolRegistry: WhiteboardToolRegistry = defaultWhiteboardToolRegistry,
-    private readonly mcpClient: WhiteboardMcpClient = defaultWhiteboardMcpClient
+    private readonly mcpClient: WhiteboardMcpClient = defaultWhiteboardMcpClient,
+    private readonly imageRegistry: ImageGenerationRegistry = defaultImageGenerationRegistry
   ) {}
 
   private resolveProvider(providerId?: AgentOrchestrationRequest['providerId']): AIProvider | undefined {
@@ -168,23 +215,207 @@ export class AgentOrchestrator {
     }
 
     const models = provider.getModels();
-    const modelId = request.modelId?.trim() || models[0]?.id || '';
+    const requestedModelId = request.modelId?.trim();
+    if (requestedModelId && !models.some((m) => m.id === requestedModelId)) {
+      return {
+        intent: 'EXPLAIN',
+        responseText: '',
+        proposedActions: [],
+        validationErrors: [
+          `Model "${requestedModelId}" is not supported for provider "${provider.provider}".`,
+        ],
+      };
+    }
+    const modelId = requestedModelId || models[0]?.id || '';
 
-    let tools: GeminiFunctionDeclaration[];
+    const history = Array.isArray(request.history) ? request.history : [];
+    const context = classifyIntentAndContext(instruction, history);
+
+    if (context.intent === 'CLARIFY') {
+      return {
+        intent: 'EXPLAIN',
+        responseText: context.subject
+          ? `I'm sorry the previous drawing ("${context.subject}") didn't look right. What would you like me to fix—the size, shape, or position?`
+          : "I'm sorry that didn't look right! Could you tell me what was wrong so I can fix it?",
+        proposedActions: [],
+        validationErrors: [],
+      };
+    }
+
     let mcpAvailable = false;
+    let tools: AIToolDeclaration[] = [];
     try {
       const mcpTools = await this.mcpClient.listTools();
-      tools = mcpToolsToGeminiDeclarations(mcpTools);
+      tools =
+        provider.provider === 'gemini'
+          ? mcpToolsToGeminiDeclarations(mcpTools)
+          : mcpToolsToOpenAiDeclarations(mcpTools);
       mcpAvailable = true;
     } catch {
-      tools = this.toolRegistry.toGeminiFunctionDeclarations();
+      const fallbackDecls = this.toolRegistry.toGeminiFunctionDeclarations();
+      tools =
+        provider.provider === 'gemini'
+          ? fallbackDecls
+          : fallbackDecls.map((decl) => ({
+              name: decl.name,
+              description: decl.description,
+              parameters: {
+                type: 'object',
+                properties: decl.parameters.properties,
+                ...(decl.parameters.required ? { required: decl.parameters.required } : {}),
+              },
+            }));
     }
+
+    if (context.intent === 'DRAW_GEOMETRY') {
+      const requestedShape = identifyRequestedShape(context.resolvedInstruction);
+      const requestedColor = extractColor(context.resolvedInstruction) ?? '#2563eb';
+
+      if (requestedShape === 'square') {
+        const parsedSquare = parseSquareMeasurement(context.resolvedInstruction);
+        if (parsedSquare?.error) {
+          return {
+            intent: 'EXPLAIN',
+            responseText: parsedSquare.error,
+            proposedActions: [],
+            validationErrors: [parsedSquare.error],
+          };
+        }
+        if (parsedSquare?.measurement) {
+          const action = buildDeterministicSquareAction(parsedSquare.measurement, requestedColor);
+          const shapeCheck = validateShapeMatchesAction('square', action);
+          if (!shapeCheck.valid) {
+            return {
+              intent: 'EXPLAIN',
+              responseText: shapeCheck.error ?? 'Invalid square geometry.',
+              proposedActions: [],
+              validationErrors: [shapeCheck.error ?? 'Invalid square geometry.'],
+            };
+          }
+          return this.validateToolCalls(
+            [{ name: action.type, args: action.params as Record<string, unknown> }],
+            `I've drawn a square with each side measuring ${parsedSquare.measurement.originalValue} ${parsedSquare.measurement.unit} (${parsedSquare.measurement.sidePx} px).`,
+            context.resolvedInstruction,
+            mcpAvailable
+          );
+        }
+      } else if (requestedShape === 'rectangle') {
+        const parsedRect = parseRectangleMeasurement(context.resolvedInstruction);
+        if (parsedRect?.error) {
+          return {
+            intent: 'EXPLAIN',
+            responseText: parsedRect.error,
+            proposedActions: [],
+            validationErrors: [parsedRect.error],
+          };
+        }
+        if (parsedRect?.measurement) {
+          const action = buildDeterministicRectangleAction(parsedRect.measurement, requestedColor);
+          return this.validateToolCalls(
+            [{ name: action.type, args: action.params as Record<string, unknown> }],
+            `I've drawn a rectangle (${parsedRect.measurement.label}, ${parsedRect.measurement.widthPx}×${parsedRect.measurement.heightPx} px).`,
+            context.resolvedInstruction,
+            mcpAvailable
+          );
+        }
+      } else if (requestedShape === 'triangle') {
+        const action = buildDeterministicTriangleAction(requestedColor);
+        return this.validateToolCalls(
+          [{ name: action.type, args: action.params as Record<string, unknown> }],
+          "I've drawn a triangle on the whiteboard.",
+          context.resolvedInstruction,
+          mcpAvailable
+        );
+      } else if (requestedShape === 'circle') {
+        const parsedCircle = parseCircleMeasurement(context.resolvedInstruction);
+        if (parsedCircle?.error) {
+          return {
+            intent: 'EXPLAIN',
+            responseText: parsedCircle.error,
+            proposedActions: [],
+            validationErrors: [parsedCircle.error],
+          };
+        }
+        if (parsedCircle?.measurement) {
+          const action = buildDeterministicCircleAction(parsedCircle.measurement, requestedColor);
+          return this.validateToolCalls(
+            [{ name: action.type, args: action.params as Record<string, unknown> }],
+            `I've drawn a circle with ${parsedCircle.measurement.label} (${parsedCircle.measurement.radiusPx} px) on the whiteboard.`,
+            context.resolvedInstruction,
+            mcpAvailable
+          );
+        }
+      }
+    }
+
+    if (context.intent === 'DRAW_ILLUSTRATION') {
+      const imageProvider = this.imageRegistry.getDefaultConfiguredProvider();
+      if (!imageProvider) {
+        return {
+          intent: 'EXPLAIN',
+          responseText:
+            'Image generation is not configured on the server. Please configure GEMINI_API_KEY (with image generation enabled) to draw realistic illustrations.',
+          proposedActions: [],
+          validationErrors: ['No configured image-generation provider is available.'],
+        };
+      }
+
+      const style = inferImageDrawingStyle(context.resolvedInstruction);
+      try {
+        const result = await imageProvider.generateImage({
+          prompt: context.resolvedInstruction,
+          style,
+        });
+        const subjectLabel = context.subject ?? 'illustration';
+        return {
+          intent: 'DRAW',
+          responseText: `Here is a ${style.replace('_', ' ')} illustration of ${subjectLabel} on the whiteboard!`,
+          proposedActions: [
+            {
+              type: 'draw_image',
+              params: {
+                src: result.dataUrl,
+                x: 400,
+                y: 300,
+                width: 420,
+                height: 420,
+                label: subjectLabel,
+                alt: context.resolvedInstruction,
+              },
+            },
+          ],
+          validationErrors: [],
+        };
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        return {
+          intent: 'EXPLAIN',
+          responseText: `I could not generate the illustration: ${message}`,
+          proposedActions: [],
+          validationErrors: [message],
+        };
+      }
+    }
+
+    const messages: AIChatMessage[] = [
+      ...history
+        .filter((m) => m && typeof m.content === 'string' && m.content.trim().length > 0)
+        .slice(-10)
+        .map((m) => ({ role: m.role, content: m.content.trim() })),
+      { role: 'user', content: context.resolvedInstruction },
+    ];
 
     const aiResult = await provider.generate({
       modelId,
       systemInstruction: SYSTEM_INSTRUCTION,
-      messages: [{ role: 'user', content: instruction }],
-      tools,
+      messages,
+      // Never pass drawing tools during TEACH/EXPLAIN/GENERAL_CHAT so educational questions don't auto-draw.
+      tools:
+        context.intent === 'TEACH' ||
+        context.intent === 'EXPLAIN' ||
+        context.intent === 'GENERAL_CHAT'
+          ? undefined
+          : tools,
     });
 
     if (aiResult.toolCalls && aiResult.toolCalls.length > 0) {
@@ -218,10 +449,20 @@ export class AgentOrchestrator {
     }
 
     const intent = inferIntentFromActions(proposedActions, instruction);
+    const trimmedText = responseText.trim();
+    const finalResponseText =
+      proposedActions.length === 0 && validationErrors.length > 0
+        ? `I couldn't complete that drawing: ${validationErrors[0]}`
+        : trimmedText ||
+          (proposedActions.length > 0
+            ? intent === 'EDIT'
+              ? 'Done! I updated the whiteboard for you.'
+              : 'I have drawn that on the whiteboard for you!'
+            : '');
 
     return {
       intent,
-      responseText: responseText.trim(),
+      responseText: finalResponseText,
       proposedActions,
       validationErrors,
     };

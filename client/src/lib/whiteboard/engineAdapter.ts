@@ -1,4 +1,9 @@
 import {
+  applyFillShapeAction,
+  renderFreehandAction,
+  renderPathAction,
+} from './illustrationRenderer';
+import {
   Canvas,
   Circle,
   FabricImage,
@@ -757,6 +762,20 @@ export class FabricWhiteboardEngine implements WhiteboardEngineAdapter {
             break;
           }
 
+          case 'draw_image': {
+            const src = action.params?.src?.trim();
+            if (!src) {
+              errors.push('draw_image: src is required.');
+              break;
+            }
+            void this.insertImage(src).catch((err) => {
+              console.error('Failed to insert generated image onto canvas:', err);
+            });
+            executedCount++;
+            needsCommit = false;
+            break;
+          }
+
           default: {
             errors.push(
               `Unsupported action type: ${(action as { type?: string }).type ?? 'unknown'}`
@@ -951,6 +970,32 @@ export class FabricWhiteboardEngine implements WhiteboardEngineAdapter {
             fill: color || stroke,
           })
         );
+        break;
+      }
+      case 'draw_freehand': {
+        const obj = renderFreehandAction(action, stroke, strokeWidth, errors);
+        if (obj) created.push(obj);
+        break;
+      }
+      case 'draw_path': {
+        const obj = renderPathAction(action, stroke, strokeWidth, errors);
+        if (obj) created.push(obj);
+        break;
+      }
+      case 'fill_shape': {
+        const objects = this.fabricCanvas?.getObjects() ?? [];
+        applyFillShapeAction(action, objects, errors);
+        this.fabricCanvas?.requestRenderAll();
+        break;
+      }
+      case 'draw_image': {
+        if (!action.params.src || !action.params.src.trim()) {
+          errors.push('draw_image: src is required.');
+          break;
+        }
+        void this.insertImage(action.params.src).catch((err) => {
+          console.error('Failed to insert generated image onto canvas:', err);
+        });
         break;
       }
       default:

@@ -80,6 +80,41 @@ export const whiteboardToolZodSchemas = {
   redo: z.object({}),
 
   clear_canvas: z.object({}),
+
+  draw_freehand: z.object({
+    points: z.array(point2DSchema).min(2),
+    strokeColor: z.string().optional(),
+    strokeWidth: z.number().finite().positive().optional(),
+    style: z.enum(['pencil', 'pen', 'brush']).optional(),
+    opacity: z.number().finite().min(0).max(1).optional(),
+    layer: z.string().optional(),
+  }),
+
+  draw_path: z.object({
+    pathData: z.string().min(1),
+    strokeColor: z.string().optional(),
+    fillColor: z.string().optional(),
+    strokeWidth: z.number().finite().positive().optional(),
+    opacity: z.number().finite().min(0).max(1).optional(),
+    style: z.enum(['pencil', 'pen', 'brush']).optional(),
+    layer: z.string().optional(),
+  }),
+
+  fill_shape: z.object({
+    targetId: z.string().optional(),
+    fillColor: z.string().min(1),
+    opacity: z.number().finite().min(0).max(1).optional(),
+  }),
+
+  draw_image: z.object({
+    src: z.string().min(1),
+    x: z.number().finite().optional(),
+    y: z.number().finite().optional(),
+    width: z.number().finite().positive().optional(),
+    height: z.number().finite().positive().optional(),
+    label: z.string().optional(),
+    alt: z.string().optional(),
+  }),
 } as const satisfies Record<WhiteboardAction['type'], z.ZodTypeAny>;
 
 export type WhiteboardToolName = keyof typeof whiteboardToolZodSchemas;

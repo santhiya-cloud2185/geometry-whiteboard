@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import type {
   AgentOrchestrationRequest,
   AgentOrchestrationResponse,
+  SharedAIProviderId,
   TeachingLesson,
   WhiteboardAction,
 } from '@geometry-whiteboard/shared';
@@ -48,6 +49,21 @@ export interface ChatMessage {
   createdAt: number;
 }
 
+interface SelectableModel {
+  id: string;
+  provider: SharedAIProviderId;
+  label: string;
+  configured: boolean;
+  isPlaceholder: boolean;
+}
+
+const PROVIDER_DISPLAY_NAMES: Record<SharedAIProviderId, string> = {
+  gemini: 'Gemini',
+  groq: 'Groq',
+  openai: 'OpenAI',
+  claude: 'Claude',
+};
+
 const SUGGESTED_PROMPTS = [
   'Explain the Pythagorean theorem',
   'How do I construct a 60° angle?',
@@ -73,6 +89,9 @@ export function AskAiAssistant({
   const [lessonStepIndex, setLessonStepIndex] = useState(0);
   const [showAllSteps, setShowAllSteps] = useState(false);
   const [lessonAlignment, setLessonAlignment] = useState<LessonAlignment>('left');
+  const [availableModels, setAvailableModels] = useState<SelectableModel[]>([]);
+  const [modelsLoading, setModelsLoading] = useState(false);
+  const [selectedModelKey, setSelectedModelKey] = useState<string>('');
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -118,10 +137,86 @@ export function AskAiAssistant({
   }, [activeLesson, messages.length, onContentChange]);
 
   useEffect(() => {
+    let cancelled = false;
+    const loadModels = async () => {
+      setModelsLoading(true);
+      try {
+        const res = await fetch(`${API_BASE_URL}/api/models`, {
+          credentials: 'include',
+        });
+        if (!res.ok) return;
+        const data = (await res.json()) as { models?: SelectableModel[] };
+        const models = Array.isArray(data.models)
+          ? data.models.filter((m) => m.configured && !m.isPlaceholder)
+          : [];
+        if (cancelled) return;
+        setAvailableModels(models);
+        if (models.length > 0) {
+          setSelectedModelKey((prev) => {
+            if (prev && models.some((m) => `${m.provider}:${m.id}` === prev)) {
+              return prev;
+            }
+            const first = models[0]!;
+            return `${first.provider}:${first.id}`;
+          });
+        }
+      } catch {
+        // Keep default fallback if /api/models is unreachable
+      } finally {
+        if (!cancelled) {
+          setModelsLoading(false);
+        }
+      }
+    };
+    void loadModels();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
     if (isOpen) {
       messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }
   }, [messages, isLoading, isOpen]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadModels = async () => {
+      setModelsLoading(true);
+      try {
+        const res = await fetch(`${API_BASE_URL}/api/models`, {
+          credentials: 'include',
+        });
+        if (!res.ok) return;
+        const data = (await res.json()) as { models?: SelectableModel[] };
+        const models = Array.isArray(data.models)
+          ? data.models.filter((m) => m.configured && !m.isPlaceholder)
+          : [];
+        if (cancelled) return;
+        setAvailableModels(models);
+        if (models.length > 0) {
+          setSelectedModelKey((prev) => {
+            if (prev && models.some((m) => `${m.provider}:${m.id}` === prev)) {
+              return prev;
+            }
+            const first = models[0]!;
+            return `${first.provider}:${first.id}`;
+          });
+        }
+      } catch {
+        // Keep default fallback if /api/models is unreachable
+      } finally {
+        if (!cancelled) {
+          setModelsLoading(false);
+        }
+      }
+    };
+    void loadModels();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (isOpen) {
@@ -157,9 +252,16 @@ export function AskAiAssistant({
     setIsLoading(true);
 
     try {
+      const [selectedProvider, ...modelParts] = selectedModelKey.split(':');
+      const selectedModelId = modelParts.join(':');
       const payload: AgentOrchestrationRequest = {
         instruction: trimmed,
-        providerId: 'gemini',
+        providerId: (selectedProvider as SharedAIProviderId) || 'gemini',
+        ...(selectedModelId ? { modelId: selectedModelId } : {}),
+        history: messages.slice(-10).map((m) => ({
+          role: m.role,
+          content: m.content,
+        })),
       };
 
       const response = await fetch(`${API_BASE_URL}/api/agent/interpret`, {
@@ -287,42 +389,73 @@ export function AskAiAssistant({
           className="pointer-events-auto flex max-h-[min(calc(100dvh-6.5rem),500px)] w-[min(calc(100vw-2rem),380px)] flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-2xl backdrop-blur-md"
         >
           {/* Header */}
-          <header className="flex items-center justify-between border-b border-slate-200/80 px-4 py-3">
-            <div className="flex items-center gap-2.5">
-              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-900 text-white">
-                <SparklesIcon className="h-4 w-4" />
-              </span>
-              <div>
-                <h2 className="text-sm font-semibold text-slate-900">Ask AI</h2>
-                <p className="text-[11px] text-slate-500">
-                  Geometry &amp; whiteboard assistant
-                </p>
+          <header className="flex flex-col gap-2 border-b border-slate-200/80 px-4 py-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-900 text-white">
+                  <SparklesIcon className="h-4 w-4" />
+                </span>
+                <div>
+                  <h2 className="text-sm font-semibold text-slate-900">Ask AI</h2>
+                  <p className="text-[11px] text-slate-500">
+                    Geometry &amp; whiteboard assistant
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1">
+                {messages.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMessages([]);
+                      setError(null);
+                    }}
+                    className="rounded-lg px-2 py-1 text-xs font-medium text-slate-500 transition hover:bg-slate-100 hover:text-slate-700"
+                    title="Clear conversation"
+                  >
+                    Clear
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setIsOpen(false)}
+                  className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
+                  aria-label="Close Ask AI"
+                  title="Close"
+                >
+                  <CloseIcon className="h-4 w-4" />
+                </button>
               </div>
             </div>
 
-            <div className="flex items-center gap-1">
-              {messages.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMessages([]);
-                    setError(null);
-                  }}
-                  className="rounded-lg px-2 py-1 text-xs font-medium text-slate-500 transition hover:bg-slate-100 hover:text-slate-700"
-                  title="Clear conversation"
-                >
-                  Clear
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setIsOpen(false)}
-                className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
-                aria-label="Close Ask AI"
-                title="Close"
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="ask-ai-model-select"
+                className="text-[11px] font-medium text-slate-500"
               >
-                <CloseIcon className="h-4 w-4" />
-              </button>
+                Model
+              </label>
+              <select
+                id="ask-ai-model-select"
+                aria-label="Select AI model"
+                value={selectedModelKey}
+                onChange={(e) => setSelectedModelKey(e.target.value)}
+                disabled={isLoading || modelsLoading || availableModels.length === 0}
+                className="min-w-0 flex-1 truncate rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-700 transition focus:border-slate-400 focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {modelsLoading ? (
+                  <option value="">Loading models...</option>
+                ) : availableModels.length === 0 ? (
+                  <option value="gemini:">Gemini (Default)</option>
+                ) : (
+                  availableModels.map((m) => (
+                    <option key={`${m.provider}:${m.id}`} value={`${m.provider}:${m.id}`}>
+                      {PROVIDER_DISPLAY_NAMES[m.provider] ?? m.provider} — {m.label}
+                    </option>
+                  ))
+                )}
+              </select>
             </div>
           </header>
 

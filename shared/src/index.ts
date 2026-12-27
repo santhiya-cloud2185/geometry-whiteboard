@@ -31,7 +31,7 @@ export type AgentIntent = 'DRAW' | 'EDIT' | 'EXPLAIN';
 /**
  * Supported AI provider identifiers.
  */
-export type SharedAIProviderId = 'gemini' | 'openai' | 'claude';
+export type SharedAIProviderId = 'gemini' | 'groq' | 'openai' | 'claude';
 
 /**
  * 2D coordinate on the whiteboard canvas.
@@ -94,6 +94,19 @@ export interface DrawPolygonAction {
   };
 }
 
+export interface DrawImageAction {
+  type: 'draw_image';
+  params: {
+    src: string;
+    x?: number;
+    y?: number;
+    width?: number;
+    height?: number;
+    label?: string;
+    alt?: string;
+  };
+}
+
 export interface EraseAction {
   type: 'erase';
   params: {
@@ -131,6 +144,40 @@ export interface DrawTextAction {
   };
 }
 
+export interface DrawFreehandAction {
+  type: 'draw_freehand';
+  params: {
+    points: Point2D[];
+    strokeColor?: string;
+    strokeWidth?: number;
+    style?: 'pencil' | 'pen' | 'brush';
+    opacity?: number;
+    layer?: string;
+  };
+}
+
+export interface DrawPathAction {
+  type: 'draw_path';
+  params: {
+    pathData: string;
+    strokeColor?: string;
+    fillColor?: string;
+    strokeWidth?: number;
+    opacity?: number;
+    style?: 'pencil' | 'pen' | 'brush';
+    layer?: string;
+  };
+}
+
+export interface FillShapeAction {
+  type: 'fill_shape';
+  params: {
+    targetId?: string;
+    fillColor: string;
+    opacity?: number;
+  };
+}
+
 /**
  * Strongly typed whiteboard actions proposed by the AI Agent Orchestrator.
  */
@@ -141,6 +188,10 @@ export type WhiteboardAction =
   | DrawLineAction
   | DrawPolygonAction
   | DrawTextAction
+  | DrawFreehandAction
+  | DrawPathAction
+  | FillShapeAction
+  | DrawImageAction
   | EraseAction
   | UndoAction
   | RedoAction
@@ -161,6 +212,11 @@ export interface TeachingLesson {
   conclusion?: string;
 }
 
+export interface AgentConversationMessage {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
 /**
  * Request payload for the AI agent interpretation endpoint.
  */
@@ -168,6 +224,7 @@ export interface AgentOrchestrationRequest {
   instruction: string;
   providerId?: SharedAIProviderId;
   modelId?: string;
+  history?: AgentConversationMessage[];
 }
 
 /**

@@ -1,5 +1,6 @@
 import { ClaudeProvider } from './providers/claudeProvider';
 import { GeminiProvider } from './providers/geminiProvider';
+import { GroqProvider } from './providers/groqProvider';
 import { OpenAIProvider } from './providers/openaiProvider';
 import type { AIModelInfo, AIProvider, AIProviderId } from './types';
 
@@ -15,6 +16,7 @@ export class ModelRegistry {
   constructor(providers?: AIProvider[]) {
     this.providers = providers ?? [
       new GeminiProvider(),
+      new GroqProvider(),
       new OpenAIProvider(),
       new ClaudeProvider(),
     ];

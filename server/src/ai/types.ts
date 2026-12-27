@@ -1,4 +1,4 @@
-export type AIProviderId = 'gemini' | 'openai' | 'claude';
+export type AIProviderId = 'gemini' | 'groq' | 'openai' | 'claude';
 
 export interface AIModelInfo {
   id: string;

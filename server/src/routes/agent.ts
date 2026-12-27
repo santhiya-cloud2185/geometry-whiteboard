@@ -25,7 +25,7 @@ export function createAgentRouter(
       req: Request<unknown, AgentOrchestrationResponse | ApiErrorResponse, Partial<AgentOrchestrationRequest>>,
       res: Response<AgentOrchestrationResponse | ApiErrorResponse>
     ) => {
-      const { instruction, providerId, modelId } = req.body ?? {};
+      const { instruction, providerId, modelId, history } = req.body ?? {};
 
       if (typeof instruction !== 'string' || !instruction.trim()) {
         res.status(400).json({
@@ -41,6 +41,7 @@ export function createAgentRouter(
           instruction,
           providerId,
           modelId,
+          history: Array.isArray(history) ? history : undefined,
         });
         res.status(200).json(result);
       } catch (err) {

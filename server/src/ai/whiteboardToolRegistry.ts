@@ -1,12 +1,16 @@
 import type {
   ClearCanvasAction,
   DrawCircleAction,
+  DrawFreehandAction,
+  DrawImageAction,
   DrawLineAction,
+  DrawPathAction,
   DrawPolygonAction,
   DrawRectangleAction,
   DrawTextAction,
   DrawTriangleAction,
   EraseAction,
+  FillShapeAction,
   Point2D,
   RedoAction,
   UndoAction,
@@ -458,13 +462,194 @@ export class WhiteboardToolRegistry {
   }
 }
 
+const VALID_STYLES = new Set(['pencil', 'pen', 'brush']);
+
+const drawFreehandTool: WhiteboardToolDefinition<DrawFreehandAction> = {
+  name: 'draw_freehand',
+  description: 'Draw a freehand pencil, pen, or brush stroke using a sequence of 2D points.',
+  parameters: {
+    type: 'OBJECT',
+    properties: {
+      points: {
+        type: 'ARRAY',
+        description: 'Array of {x, y} points (>= 2 points).',
+        items: POINT_2D_SCHEMA,
+      },
+      strokeColor: { type: 'STRING', description: 'Optional stroke color.' },
+      strokeWidth: { type: 'NUMBER', description: 'Optional stroke width (> 0).' },
+      style: { type: 'STRING', description: 'Drawing style: pencil, pen, or brush.' },
+      opacity: { type: 'NUMBER', description: 'Optional opacity between 0 and 1.' },
+      layer: { type: 'STRING', description: 'Optional layer name.' },
+    },
+    required: ['points'],
+  },
+  validate(params, index) {
+    if (!Array.isArray(params.points) || params.points.length < 2 || !params.points.every(isPoint2D)) {
+      return { error: `Action[${index}] (draw_freehand) requires at least 2 valid {x, y} points.` };
+    }
+    if (
+      !isOptionalString(params.strokeColor) ||
+      !isOptionalString(params.layer) ||
+      (params.strokeWidth !== undefined && (!isFiniteNumber(params.strokeWidth) || params.strokeWidth <= 0)) ||
+      (params.opacity !== undefined && (!isFiniteNumber(params.opacity) || params.opacity < 0 || params.opacity > 1)) ||
+      (params.style !== undefined && (typeof params.style !== 'string' || !VALID_STYLES.has(params.style)))
+    ) {
+      return { error: `Action[${index}] (draw_freehand) has invalid style or stroke parameters.` };
+    }
+    return {
+      action: {
+        type: 'draw_freehand',
+        params: {
+          points: params.points.map((p) => ({ x: p.x, y: p.y })),
+          ...(params.strokeColor !== undefined ? { strokeColor: params.strokeColor } : {}),
+          ...(params.strokeWidth !== undefined ? { strokeWidth: params.strokeWidth } : {}),
+          ...(params.style !== undefined ? { style: params.style as 'pencil' | 'pen' | 'brush' } : {}),
+          ...(params.opacity !== undefined ? { opacity: params.opacity } : {}),
+          ...(params.layer !== undefined ? { layer: params.layer } : {}),
+        },
+      },
+    };
+  },
+};
+
+const drawPathTool: WhiteboardToolDefinition<DrawPathAction> = {
+  name: 'draw_path',
+  description: 'Draw a smooth SVG-style Bezier path with independent stroke and fill colors.',
+  parameters: {
+    type: 'OBJECT',
+    properties: {
+      pathData: { type: 'STRING', description: 'SVG path data string (e.g. "M 100 100 Q 150 50 200 100").' },
+      strokeColor: { type: 'STRING', description: 'Optional stroke color.' },
+      fillColor: { type: 'STRING', description: 'Optional fill color.' },
+      strokeWidth: { type: 'NUMBER', description: 'Optional stroke width (> 0).' },
+      opacity: { type: 'NUMBER', description: 'Optional opacity between 0 and 1.' },
+      style: { type: 'STRING', description: 'Drawing style: pencil, pen, or brush.' },
+      layer: { type: 'STRING', description: 'Optional layer name.' },
+    },
+    required: ['pathData'],
+  },
+  validate(params, index) {
+    if (typeof params.pathData !== 'string' || !params.pathData.trim()) {
+      return { error: `Action[${index}] (draw_path) requires a non-empty "pathData" string.` };
+    }
+    if (
+      !isOptionalString(params.strokeColor) ||
+      !isOptionalString(params.fillColor) ||
+      !isOptionalString(params.layer) ||
+      (params.strokeWidth !== undefined && (!isFiniteNumber(params.strokeWidth) || params.strokeWidth <= 0)) ||
+      (params.opacity !== undefined && (!isFiniteNumber(params.opacity) || params.opacity < 0 || params.opacity > 1)) ||
+      (params.style !== undefined && (typeof params.style !== 'string' || !VALID_STYLES.has(params.style)))
+    ) {
+      return { error: `Action[${index}] (draw_path) has invalid style or color parameters.` };
+    }
+    return {
+      action: {
+        type: 'draw_path',
+        params: {
+          pathData: params.pathData.trim(),
+          ...(params.strokeColor !== undefined ? { strokeColor: params.strokeColor } : {}),
+          ...(params.fillColor !== undefined ? { fillColor: params.fillColor } : {}),
+          ...(params.strokeWidth !== undefined ? { strokeWidth: params.strokeWidth } : {}),
+          ...(params.opacity !== undefined ? { opacity: params.opacity } : {}),
+          ...(params.style !== undefined ? { style: params.style as 'pencil' | 'pen' | 'brush' } : {}),
+          ...(params.layer !== undefined ? { layer: params.layer } : {}),
+        },
+      },
+    };
+  },
+};
+
+const fillShapeTool: WhiteboardToolDefinition<FillShapeAction> = {
+  name: 'fill_shape',
+  description: 'Apply a solid fill color to an existing closed shape on the whiteboard.',
+  parameters: {
+    type: 'OBJECT',
+    properties: {
+      targetId: { type: 'STRING', description: 'Optional target object ID; defaults to the most recent closed shape.' },
+      fillColor: { type: 'STRING', description: 'Fill color (e.g. "#ea580c").' },
+      opacity: { type: 'NUMBER', description: 'Optional opacity between 0 and 1.' },
+    },
+    required: ['fillColor'],
+  },
+  validate(params, index) {
+    if (
+      typeof params.fillColor !== 'string' ||
+      !params.fillColor.trim() ||
+      !isOptionalString(params.targetId) ||
+      (params.opacity !== undefined && (!isFiniteNumber(params.opacity) || params.opacity < 0 || params.opacity > 1))
+    ) {
+      return { error: `Action[${index}] (fill_shape) requires a non-empty "fillColor" string.` };
+    }
+    return {
+      action: {
+        type: 'fill_shape',
+        params: {
+          fillColor: params.fillColor.trim(),
+          ...(params.targetId !== undefined ? { targetId: params.targetId } : {}),
+          ...(params.opacity !== undefined ? { opacity: params.opacity } : {}),
+        },
+      },
+    };
+  },
+};
+
+const drawImageTool: WhiteboardToolDefinition<DrawImageAction> = {
+  name: 'draw_image',
+  description: 'Insert a generated raster illustration or image onto the whiteboard.',
+  parameters: {
+    type: 'OBJECT',
+    properties: {
+      src: { type: 'STRING', description: 'Image data URL or HTTPS URL.' },
+      x: { type: 'NUMBER', description: 'Optional center X coordinate on canvas.' },
+      y: { type: 'NUMBER', description: 'Optional center Y coordinate on canvas.' },
+      width: { type: 'NUMBER', description: 'Optional target max width in pixels.' },
+      height: { type: 'NUMBER', description: 'Optional target max height in pixels.' },
+      label: { type: 'STRING', description: 'Optional label for the image.' },
+      alt: { type: 'STRING', description: 'Optional alt description.' },
+    },
+    required: ['src'],
+  },
+  validate(params, index) {
+    if (
+      typeof params.src !== 'string' ||
+      !params.src.trim() ||
+      (params.x !== undefined && !isFiniteNumber(params.x)) ||
+      (params.y !== undefined && !isFiniteNumber(params.y)) ||
+      (params.width !== undefined && (!isFiniteNumber(params.width) || params.width <= 0)) ||
+      (params.height !== undefined && (!isFiniteNumber(params.height) || params.height <= 0)) ||
+      !isOptionalString(params.label) ||
+      !isOptionalString(params.alt)
+    ) {
+      return { error: `Action[${index}] (draw_image) requires a non-empty "src" string.` };
+    }
+    return {
+      action: {
+        type: 'draw_image',
+        params: {
+          src: params.src.trim(),
+          ...(params.x !== undefined ? { x: params.x } : {}),
+          ...(params.y !== undefined ? { y: params.y } : {}),
+          ...(params.width !== undefined ? { width: params.width } : {}),
+          ...(params.height !== undefined ? { height: params.height } : {}),
+          ...(params.label !== undefined ? { label: params.label } : {}),
+          ...(params.alt !== undefined ? { alt: params.alt } : {}),
+        },
+      },
+    };
+  },
+};
+
 export const defaultWhiteboardToolRegistry = new WhiteboardToolRegistry([
   drawCircleTool,
   drawRectangleTool,
   drawTriangleTool,
   drawLineTool,
   drawPolygonTool,
+  drawImageTool,
   drawTextTool,
+  drawFreehandTool,
+  drawPathTool,
+  fillShapeTool,
   eraseTool,
   undoTool,
   redoTool,
