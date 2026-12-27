@@ -35,6 +35,7 @@ import {
 } from '@/lib/whiteboard/educationalIllustrations';
 import {
   ensureTeachingFontsLoaded,
+  TEACHING_BODY_FONT,
   TEACHING_TYPOGRAPHY,
 } from '@/lib/whiteboard/teachingFonts';
 import {
@@ -205,7 +206,7 @@ function createInstrumentFabricObject(
         fill: style.strokeColor,
         fontSize: 15,
         fontWeight: 600,
-        fontFamily: 'system-ui, -apple-system, sans-serif',
+        fontFamily: TEACHING_BODY_FONT,
         selectable: false,
         evented: false,
       });
@@ -1903,7 +1904,7 @@ export class FabricWhiteboardEngine implements WhiteboardEngineAdapter {
       top: opt.scenePoint.y,
       fill: this.style.strokeColor,
       fontSize: Math.max(18, Math.min(36, 14 + this.style.strokeWidth * 2)),
-      fontFamily: 'system-ui, -apple-system, sans-serif',
+      fontFamily: TEACHING_BODY_FONT,
       selectable: true,
       evented: true,
     });

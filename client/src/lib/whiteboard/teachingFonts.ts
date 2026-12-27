@@ -10,7 +10,7 @@ export const TEACHING_BODY_FONT =
   '"Kalam", "Patrick Hand", "Segoe Print", "Noteworthy", system-ui, sans-serif';
 
 export const TEACHING_MATH_FONT =
-  '"STIX Two Math", "Cambria Math", "Times New Roman", Georgia, serif';
+  '"Patrick Hand", "Kalam", "STIX Two Math", "Cambria Math", sans-serif';
 
 export const TEACHING_TYPOGRAPHY = {
   question: {

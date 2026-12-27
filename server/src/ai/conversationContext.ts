@@ -12,14 +12,36 @@ export type DetailedIntent =
   | 'CLARIFY'
   | 'GENERAL_CHAT';
 
+export type ExecutionMode = 'GEOMETRY_MODE' | 'REALISTIC_DRAWING_MODE' | 'CHAT_LEARNING_MODE';
+
 export type DrawingStyle = 'standard' | 'pencil';
 
 export interface ResolvedConversationIntent {
   intent: DetailedIntent;
+  executionMode: ExecutionMode;
   subject?: string;
   style: DrawingStyle;
   resolvedInstruction: string;
   isFollowUp: boolean;
+}
+
+export function resolveExecutionMode(intent: DetailedIntent): ExecutionMode {
+  switch (intent) {
+    case 'DRAW_GEOMETRY':
+    case 'EDIT':
+    case 'UNDO':
+    case 'REDO':
+    case 'CLEAR_CANVAS':
+      return 'GEOMETRY_MODE';
+    case 'DRAW_ILLUSTRATION':
+      return 'REALISTIC_DRAWING_MODE';
+    case 'EXPLAIN':
+    case 'TEACH':
+    case 'CLARIFY':
+    case 'GENERAL_CHAT':
+    default:
+      return 'CHAT_LEARNING_MODE';
+  }
 }
 
 export const ILLUSTRATION_SUBJECTS = [
@@ -40,12 +62,17 @@ const EXPLICIT_CLEAR_PATTERN =
   /\b(clear\s+(the\s+)?(canvas|whiteboard|board|everything|all)|erase\s+(everything|all)|reset\s+(the\s+)?(canvas|whiteboard))\b/i;
 const EXPLICIT_UNDO_PATTERN = /^\s*(undo(\s+that|\s+last)?)\s*[.!?]*$/i;
 const EXPLICIT_REDO_PATTERN = /^\s*(redo(\s+that)?)\s*[.!?]*$/i;
-const FOLLOW_UP_STEPS_PATTERN = /^\s*(steps|all|continue|more|full\s+steps|all\s+steps)\s*[.!?]*$/i;
+const FOLLOW_UP_STEPS_PATTERN =
+  /^\s*((give|show|list|tell(\s+me)?|provide|explain)\s+(all\s+|the\s+|full\s+)?(steps|procedure|instructions|details)|explain\s+fully|where\s+are\s+the\s+steps|steps|all|continue|more|full\s+steps|all\s+steps)\s*[.!?]*$/i;
 const CORRECTION_REPORT_PATTERN =
   /^\s*(wrong|not\s+correct|incorrect|that'?s\s+wrong|incorrect\s+measurement)\s*[.!?]*$/i;
 const CORRECTION_RETRY_PATTERN =
   /\b(draw\s+correct\s+one|then\s+draw\s+correct\s+one|fix\s+it|try\s+again|draw\s+again)\b/i;
 const DRAW_IT_PATTERN = /^\s*(draw\s+it|do\s+it|sketch\s+it|draw\s+that)\s*[.!?]*$/i;
+const MAKE_REALISTIC_PATTERN = /^\s*(make\s+it\s+realistic|realistic\s+version|draw\s+it\s+realistically)\s*[.!?]*$/i;
+const EXPLAIN_THIS_PATTERN = /^\s*(explain\s+(this|that|it)|what\s+is\s+(this|that))\s*[.!?]*$/i;
+const REALISTIC_STYLE_PATTERN =
+  /\b(realistic|photorealistic|portrait|landscape|watercolou?r|colou?red\s+pencil|digital\s+painting|oil\s+painting|line\s+art)\b/i;
 const PENCIL_STYLE_PATTERN = /\b(pencil\s+sketch|use\s+pencil|pencil|sketch\s+style)\b/i;
 const DRAW_VERB_PATTERN = /\b(draw|sketch|plot|create|construct)\b/i;
 const GEOMETRY_SHAPE_PATTERN =
@@ -95,6 +122,17 @@ export function classifyIntentAndContext(
   instruction: string,
   history: AgentConversationMessage[] = []
 ): ResolvedConversationIntent {
+  const result = classifyDetailedIntent(instruction, history);
+  return {
+    ...result,
+    executionMode: resolveExecutionMode(result.intent),
+  };
+}
+
+function classifyDetailedIntent(
+  instruction: string,
+  history: AgentConversationMessage[] = []
+): Omit<ResolvedConversationIntent, 'executionMode'> {
   const trimmed = instruction.trim();
   const style: DrawingStyle = PENCIL_STYLE_PATTERN.test(trimmed) ? 'pencil' : 'standard';
 
@@ -160,7 +198,34 @@ export function classifyIntentAndContext(
     };
   }
 
-  // 6. Follow-up "Draw it" / "Do it"
+  // 6. Follow-up "Make it realistic" -> REALISTIC_DRAWING_MODE
+  if (MAKE_REALISTIC_PATTERN.test(trimmed)) {
+    const subject = findLastUserSubject(history);
+    if (subject) {
+      return {
+        intent: 'DRAW_ILLUSTRATION',
+        subject,
+        style,
+        resolvedInstruction: `Draw a realistic ${subject}`,
+        isFollowUp: true,
+      };
+    }
+    return { intent: 'CLARIFY', style, resolvedInstruction: trimmed, isFollowUp: true };
+  }
+
+  // 6b. Follow-up "Explain this" -> CHAT_LEARNING_MODE
+  if (EXPLAIN_THIS_PATTERN.test(trimmed)) {
+    const subject = findLastUserSubject(history);
+    return {
+      intent: 'TEACH',
+      subject,
+      style,
+      resolvedInstruction: subject ? `Explain ${subject}` : trimmed,
+      isFollowUp: true,
+    };
+  }
+
+  // 6c. Follow-up "Draw it" / "Do it"
   if (DRAW_IT_PATTERN.test(trimmed)) {
     const subject = findLastUserSubject(history);
     if (subject) {
@@ -191,12 +256,16 @@ export function classifyIntentAndContext(
     }
   }
 
-  // 8. Illustration request
+  // 8. Illustration request (known subject OR realistic/artistic style OR non-geometry draw request)
   const illuSubject = findIllustrationSubject(trimmed);
-  if (illuSubject && (DRAW_VERB_PATTERN.test(trimmed) || style === 'pencil')) {
+  if (
+    (illuSubject && (DRAW_VERB_PATTERN.test(trimmed) || style === 'pencil')) ||
+    (DRAW_VERB_PATTERN.test(trimmed) &&
+      (REALISTIC_STYLE_PATTERN.test(trimmed) || !GEOMETRY_SHAPE_PATTERN.test(trimmed)))
+  ) {
     return {
       intent: 'DRAW_ILLUSTRATION',
-      subject: illuSubject,
+      subject: illuSubject ?? trimmed,
       style,
       resolvedInstruction: trimmed,
       isFollowUp: false,

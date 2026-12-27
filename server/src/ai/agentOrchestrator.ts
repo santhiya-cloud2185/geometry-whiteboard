@@ -84,6 +84,15 @@ function inferIntentFromActions(
   return inferIntentFromInstruction(fallbackInstruction);
 }
 
+const CHAT_LEARNING_SYSTEM_INSTRUCTION = `You are a helpful, knowledgeable teacher explaining clearly on a classroom whiteboard.
+Keep responses balanced so they fit comfortably on the whiteboard without filler, unnecessary introductions, or repeated conclusions, while never omitting essential information:
+- Simple questions: 2–4 clear sentences.
+- Concept explanations: ~4–6 sentences, with 1–2 brief examples when helpful.
+- Recipes and procedures: 5–8 concise numbered steps.
+- Mathematical solutions: state the formula, essential working steps, and final answer.
+- Complex topics: divide into short headings and concise sections.
+Respond naturally in your own voice (do not force every answer into a fixed template), and never reply with an acknowledgement-only intro without the actual content.`;
+
 const SYSTEM_INSTRUCTION = `You are the AI Agent Orchestrator for a Geometry Whiteboard application.
 Your job is to interpret the user's natural-language instruction, classify it into one of three intents, and return ONLY valid JSON (no markdown fences, no extra text).
 
@@ -115,7 +124,7 @@ Output JSON schema:
 
 Rules:
 1. For "EXPLAIN" on educational, mathematical, or geometry questions (e.g. Pythagoras theorem, area of a circle, solving a triangle, proving an identity), include "lesson" with 2 to 5 ordered steps and diagram actions (draw_triangle, draw_circle, draw_rectangle, draw_line, draw_polygon, draw_text) positioned cleanly in the canvas area x: 80..700, y: 120..500, and keep "responseText" short (e.g. "Here is a step-by-step lesson on the whiteboard.").
-2. For "EXPLAIN" on normal non-mathematical questions, omit "lesson" and set "proposedActions" to [].
+2. For "EXPLAIN" on normal non-mathematical questions (e.g. recipes, general how-to, informational questions), omit "lesson", set "proposedActions" to [], and put the complete, direct answer (including full numbered steps when steps or procedures are requested) in "responseText". Never reply with an acknowledgement-only intro or trailing colon without the actual content.
 3. For "DRAW" and "EDIT", include only valid structured actions from the allowed types below:
    - { "type": "draw_circle", "params": { "x": number, "y": number, "radius": number (>0), "label"?: string, "color"?: string } }
    - { "type": "draw_rectangle", "params": { "x": number, "y": number, "width": number (>0), "height": number (>0), "label"?: string, "color"?: string } }
@@ -267,7 +276,7 @@ export class AgentOrchestrator {
             }));
     }
 
-    if (context.intent === 'DRAW_GEOMETRY') {
+    if (context.executionMode === 'GEOMETRY_MODE' && context.intent === 'DRAW_GEOMETRY') {
       const requestedShape = identifyRequestedShape(context.resolvedInstruction);
       const requestedColor = extractColor(context.resolvedInstruction) ?? '#2563eb';
 
@@ -348,7 +357,7 @@ export class AgentOrchestrator {
       }
     }
 
-    if (context.intent === 'DRAW_ILLUSTRATION') {
+    if (context.executionMode === 'REALISTIC_DRAWING_MODE') {
       const imageProvider = this.imageRegistry.getDefaultConfiguredProvider();
       if (!imageProvider) {
         return {
@@ -407,15 +416,13 @@ export class AgentOrchestrator {
 
     const aiResult = await provider.generate({
       modelId,
-      systemInstruction: SYSTEM_INSTRUCTION,
+      systemInstruction:
+        context.executionMode === 'CHAT_LEARNING_MODE'
+          ? CHAT_LEARNING_SYSTEM_INSTRUCTION
+          : SYSTEM_INSTRUCTION,
       messages,
-      // Never pass drawing tools during TEACH/EXPLAIN/GENERAL_CHAT so educational questions don't auto-draw.
-      tools:
-        context.intent === 'TEACH' ||
-        context.intent === 'EXPLAIN' ||
-        context.intent === 'GENERAL_CHAT'
-          ? undefined
-          : tools,
+      // Never pass drawing tools during CHAT_LEARNING_MODE so educational/informational questions don't auto-draw.
+      tools: context.executionMode === 'CHAT_LEARNING_MODE' ? undefined : tools,
     });
 
     if (aiResult.toolCalls && aiResult.toolCalls.length > 0) {
