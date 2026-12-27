@@ -84,7 +84,10 @@ export function AskAiAssistant({
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
-  const recognitionRef = useRef<{ stop: () => void } | null>(null);
+  const recognitionRef = useRef<{
+    stop: () => void;
+    onresult: ((event: never) => void) | null;
+  } | null>(null);
   const baseInputRef = useRef<string>('');
 
   useEffect(() => {
@@ -279,10 +282,17 @@ export function AskAiAssistant({
       createdAt: Date.now(),
     };
 
+    if (recognitionRef.current) {
+      recognitionRef.current.onresult = null;
+      recognitionRef.current.stop();
+      recognitionRef.current = null;
+    }
+    setIsListening(false);
     setMessages((prev) => [...prev, userMessage]);
     if (!rawText) {
       setInputValue('');
     }
+    baseInputRef.current = '';
     setError(null);
     setIsLoading(true);
 
