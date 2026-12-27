@@ -3,13 +3,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DEFAULT_TOOL_STYLE } from '@/constants/whiteboard';
 import { createWhiteboardEngine } from '@/lib/whiteboard/engineAdapter';
-import { TopToolbar } from '@/components/whiteboard/TopToolbar';
+import { TopToolbar, type SaveStatus } from '@/components/whiteboard/TopToolbar';
 import { LeftToolbar } from '@/components/whiteboard/LeftToolbar';
 import { WhiteboardCanvas } from '@/components/whiteboard/WhiteboardCanvas';
 import { SelectionStyleBar } from '@/components/whiteboard/SelectionStyleBar';
 import { CanvasSettingsPopover } from '@/components/whiteboard/CanvasSettingsPopover';
-import { AskAiAssistant } from '@/components/whiteboard/AskAiAssistant';
+import { AskAiAssistant, type ChatMessage } from '@/components/whiteboard/AskAiAssistant';
+import { MyWorkModal } from '@/components/whiteboard/MyWorkModal';
+import {
+  createSavedWhiteboard,
+  getSavedWhiteboard,
+  getWhiteboardMessages,
+  saveWhiteboardMessage,
+  updateSavedWhiteboard,
+} from '@/lib/whiteboard/whiteboardApi';
 import { ClearCanvasDialog } from '@/components/whiteboard/ClearCanvasDialog';
+import { NewWhiteboardDialog } from '@/components/whiteboard/NewWhiteboardDialog';
 import { ExportPngDialog } from '@/components/whiteboard/ExportPngDialog';
 import {
   savePngWithFilePicker,
@@ -49,13 +58,26 @@ function isInstrumentTool(tool: WhiteboardTool): boolean {
   );
 }
 
+function createSessionId(): string {
+  if (
+    typeof crypto !== 'undefined' &&
+    typeof crypto.randomUUID === 'function'
+  ) {
+    return crypto.randomUUID();
+  }
+  return `wb-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
 export function WhiteboardWorkspace() {
   const workspaceRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const noticeTimerRef = useRef<number | null>(null);
+  const hasAiContentRef = useRef(false);
+  const isDirtyRef = useRef(false);
 
   const engine = useMemo(() => createWhiteboardEngine(), []);
 
+  const [sessionId, setSessionId] = useState<string>(() => createSessionId());
   const [activeTool, setActiveTool] = useState<WhiteboardTool>('pen');
   const [activeShape, setActiveShape] = useState<ShapeVariant>('triangle');
   const [styleSettings, setStyleSettings] =
@@ -66,6 +88,8 @@ export function WhiteboardWorkspace() {
   const [isShapesMenuOpen, setIsShapesMenuOpen] = useState(false);
   const [isCanvasSettingsOpen, setIsCanvasSettingsOpen] = useState(false);
   const [isClearDialogOpen, setIsClearDialogOpen] = useState(false);
+  const [isNewBoardDialogOpen, setIsNewBoardDialogOpen] = useState(false);
+  const [isSavingForNewBoard, setIsSavingForNewBoard] = useState(false);
   const [pendingExportDataUrl, setPendingExportDataUrl] = useState<string | null>(
     null
   );
@@ -88,7 +112,11 @@ export function WhiteboardWorkspace() {
   }, []);
 
   useEffect(() => {
-    return engine.subscribeHistory(setHistoryState);
+    return engine.subscribeHistory((nextHistory) => {
+      isDirtyRef.current = true;
+      setSaveStatus((prev) => (prev === 'saved' ? 'idle' : prev));
+      setHistoryState(nextHistory);
+    });
   }, [engine]);
 
   useEffect(() => {
@@ -275,6 +303,13 @@ export function WhiteboardWorkspace() {
     [engine]
   );
 
+  const handleRenderAnswer = useCallback(
+    (question: string, answer: string) => {
+      return engine.renderAiAnswer(question, answer);
+    },
+    [engine]
+  );
+
   const handleSetLessonAlignment = useCallback(
     (alignment: LessonAlignment) => {
       engine.setLessonAlignment(alignment);
@@ -333,6 +368,12 @@ export function WhiteboardWorkspace() {
         }
         if (isClearDialogOpen) {
           setIsClearDialogOpen(false);
+          return;
+        }
+        if (isNewBoardDialogOpen) {
+          if (!isSavingForNewBoard) {
+            setIsNewBoardDialogOpen(false);
+          }
           return;
         }
         setIsShapesMenuOpen(false);
@@ -396,8 +437,160 @@ export function WhiteboardWorkspace() {
     handleSelectTool,
     handleUndo,
     isClearDialogOpen,
+    isNewBoardDialogOpen,
+    isSavingForNewBoard,
     pendingExportDataUrl,
   ]);
+
+  const [activeWhiteboardId, setActiveWhiteboardId] = useState<string | null>(null);
+  const [whiteboardTitle, setWhiteboardTitle] = useState('Whiteboard');
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
+  const [isMyWorkOpen, setIsMyWorkOpen] = useState(false);
+  const [loadedMessages, setLoadedMessages] = useState<ChatMessage[] | undefined>(undefined);
+  const loadRequestIdRef = useRef(0);
+
+  const handleSaveWhiteboard = useCallback(async (): Promise<boolean> => {
+    const canvasState = engine.exportJson();
+    if (!canvasState) return false;
+    setSaveStatus('saving');
+    try {
+      if (activeWhiteboardId) {
+        const updated = await updateSavedWhiteboard(activeWhiteboardId, {
+          title: whiteboardTitle,
+          canvasState,
+        });
+        setWhiteboardTitle(updated.title);
+      } else {
+        const created = await createSavedWhiteboard(whiteboardTitle, canvasState);
+        setActiveWhiteboardId(created.id);
+        setWhiteboardTitle(created.title);
+      }
+      isDirtyRef.current = false;
+      setSaveStatus('saved');
+      return true;
+    } catch {
+      setSaveStatus('error');
+      return false;
+    }
+  }, [activeWhiteboardId, engine, whiteboardTitle]);
+
+  const startFreshSession = useCallback(() => {
+    loadRequestIdRef.current += 1;
+    engine.resetSession();
+    setBackground('plain');
+    setActiveWhiteboardId(null);
+    setWhiteboardTitle('Whiteboard');
+    setSaveStatus('idle');
+    setLoadedMessages(undefined);
+    setIsShapesMenuOpen(false);
+    setIsCanvasSettingsOpen(false);
+    setIsStylePanelOpen(false);
+    setIsNewBoardDialogOpen(false);
+    hasAiContentRef.current = false;
+    isDirtyRef.current = false;
+    setSessionId(createSessionId());
+  }, [engine]);
+
+  const handleTitleChange = useCallback((nextTitle: string) => {
+    isDirtyRef.current = true;
+    setWhiteboardTitle(nextTitle);
+    setSaveStatus((prev) => (prev === 'saved' ? 'idle' : prev));
+  }, []);
+
+  const handleAskAiContentChange = useCallback((hasContent: boolean) => {
+    hasAiContentRef.current = hasContent;
+  }, []);
+
+  const hasUnsavedWork = useCallback(() => {
+    return isDirtyRef.current && (engine.hasContent() || hasAiContentRef.current);
+  }, [engine]);
+
+  const handleRequestNewWhiteboard = useCallback(() => {
+    setIsShapesMenuOpen(false);
+    setIsCanvasSettingsOpen(false);
+    setIsStylePanelOpen(false);
+
+    if (!hasUnsavedWork()) {
+      startFreshSession();
+      showNotice('Started a new whiteboard');
+      return;
+    }
+
+    setIsNewBoardDialogOpen(true);
+  }, [hasUnsavedWork, showNotice, startFreshSession]);
+
+  const handleSaveAndStartNewWhiteboard = useCallback(async () => {
+    setIsSavingForNewBoard(true);
+    try {
+      const saved = await handleSaveWhiteboard();
+      if (!saved) {
+        setIsNewBoardDialogOpen(false);
+        showNotice('Could not save whiteboard. Current session was kept.');
+        return;
+      }
+      startFreshSession();
+      showNotice('Whiteboard saved. Started a new whiteboard.');
+    } finally {
+      setIsSavingForNewBoard(false);
+    }
+  }, [handleSaveWhiteboard, showNotice, startFreshSession]);
+
+  const handleDontSaveAndStartNewWhiteboard = useCallback(() => {
+    startFreshSession();
+    showNotice('Started a new whiteboard');
+  }, [showNotice, startFreshSession]);
+
+  const handleCancelNewWhiteboard = useCallback(() => {
+    if (!isSavingForNewBoard) {
+      setIsNewBoardDialogOpen(false);
+    }
+  }, [isSavingForNewBoard]);
+
+  const handleOpenWhiteboard = useCallback(
+    async (id: string) => {
+      const requestId = ++loadRequestIdRef.current;
+      try {
+        const [wb, history] = await Promise.all([
+          getSavedWhiteboard(id),
+          getWhiteboardMessages(id),
+        ]);
+        if (requestId !== loadRequestIdRef.current) return;
+
+        await engine.loadJson(wb.canvasState ?? {});
+
+        setActiveWhiteboardId(wb.id);
+        setWhiteboardTitle(wb.title);
+        setSaveStatus('saved');
+        isDirtyRef.current = false;
+        setSessionId(createSessionId());
+        const mappedMessages = history.messages
+          .filter((m): m is typeof m & { role: 'user' | 'assistant' } => m.role !== 'system')
+          .map((m) => ({
+            id: m.id,
+            role: m.role,
+            content: m.content,
+            createdAt: new Date(m.createdAt).getTime(),
+          }));
+        hasAiContentRef.current = mappedMessages.length > 0;
+        setLoadedMessages(mappedMessages);
+      } catch {
+        setSaveStatus('error');
+      }
+    },
+    [engine]
+  );
+
+  const handlePersistMessage = useCallback(
+    (role: 'user' | 'assistant', content: string) => {
+      isDirtyRef.current = true;
+      setSaveStatus((prev) => (prev === 'saved' ? 'idle' : prev));
+      if (!activeWhiteboardId) return;
+      void saveWhiteboardMessage(activeWhiteboardId, role, content).catch(() => {
+        // Non-blocking persistence error
+      });
+    },
+    [activeWhiteboardId]
+  );
 
   return (
     <div
@@ -407,6 +600,12 @@ export function WhiteboardWorkspace() {
       <TopToolbar
         historyState={historyState}
         isFullscreen={isFullscreen}
+        whiteboardTitle={whiteboardTitle}
+        saveStatus={saveStatus}
+        onTitleChange={handleTitleChange}
+        onNewWhiteboard={handleRequestNewWhiteboard}
+        onSave={() => void handleSaveWhiteboard()}
+        onOpenMyWork={() => setIsMyWorkOpen(true)}
         onUndo={handleUndo}
         onRedo={handleRedo}
         onExport={handleExport}
@@ -458,17 +657,37 @@ export function WhiteboardWorkspace() {
           />
 
           <AskAiAssistant
+            sessionId={sessionId}
             onExecuteActions={handleExecuteAiActions}
             onRenderLessonStep={handleRenderLessonStep}
+            onRenderAnswer={handleRenderAnswer}
             onSetLessonAlignment={handleSetLessonAlignment}
+            initialMessages={loadedMessages}
+            onPersistMessage={handlePersistMessage}
+            onContentChange={handleAskAiContentChange}
           />
         </main>
       </div>
+
+      <MyWorkModal
+        isOpen={isMyWorkOpen}
+        activeWhiteboardId={activeWhiteboardId}
+        onClose={() => setIsMyWorkOpen(false)}
+        onOpenWhiteboard={(id) => void handleOpenWhiteboard(id)}
+      />
 
       <ClearCanvasDialog
         isOpen={isClearDialogOpen}
         onCancel={() => setIsClearDialogOpen(false)}
         onConfirm={handleConfirmClearCanvas}
+      />
+
+      <NewWhiteboardDialog
+        open={isNewBoardDialogOpen}
+        isSaving={isSavingForNewBoard}
+        onSave={() => void handleSaveAndStartNewWhiteboard()}
+        onDontSave={handleDontSaveAndStartNewWhiteboard}
+        onCancel={handleCancelNewWhiteboard}
       />
 
       <ExportPngDialog

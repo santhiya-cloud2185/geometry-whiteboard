@@ -16,6 +16,7 @@ const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
 
 export interface AskAiAssistantProps {
+  sessionId?: string;
   onExecuteActions: (actions: WhiteboardAction[]) => {
     executedCount: number;
     errors: string[];
@@ -29,7 +30,12 @@ export interface AskAiAssistantProps {
     executedCount: number;
     errors: string[];
   };
+  onRenderAnswer?: (question: string, answer: string) => { rendered: boolean; error?: string };
   onSetLessonAlignment: (alignment: LessonAlignment) => void;
+  onContentChange?: (hasContent: boolean) => void;
+  initialMessages?: ChatMessage[];
+  onMessagesChange?: (messages: ChatMessage[]) => void;
+  onPersistMessage?: (role: 'user' | 'assistant', content: string) => void;
 }
 
 export interface ChatMessage {

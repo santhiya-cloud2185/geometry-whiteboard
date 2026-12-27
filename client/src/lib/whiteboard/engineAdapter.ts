@@ -503,6 +503,30 @@ export class FabricWhiteboardEngine implements WhiteboardEngineAdapter {
     }
   }
 
+  exportJson(): Record<string, unknown> {
+    if (!this.fabricCanvas) return {};
+    return this.fabricCanvas.toJSON() as Record<string, unknown>;
+  }
+
+  async loadJson(json: Record<string, unknown>): Promise<void> {
+    if (!this.fabricCanvas) return;
+    await this.fabricCanvas.loadFromJSON(json);
+    this.fabricCanvas.requestRenderAll();
+    this.commitHistorySnapshot();
+  }
+
+  resetSession(): void {
+    this.clearCanvas();
+  }
+
+  hasContent(): boolean {
+    return (this.fabricCanvas?.getObjects().length ?? 0) > 0;
+  }
+
+  renderAiAnswer(_text: string, _question?: string): { rendered: boolean; error?: string } {
+    return { rendered: false };
+  }
+
   executeAiActions(actions: WhiteboardAction[]): {
     executedCount: number;
     errors: string[];

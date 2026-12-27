@@ -5,6 +5,7 @@ import type { ApiErrorResponse, HealthCheckResponse } from '@geometry-whiteboard
 import { createAgentRouter } from './routes/agent';
 import { createAuthRouter } from './routes/auth';
 import { createModelsRouter } from './routes/models';
+import { createWhiteboardsRouter } from './routes/whiteboards';
 
 /**
  * Creates and configures the Express application instance.
@@ -24,6 +25,7 @@ export function createApp() {
 
   app.use('/auth', createAuthRouter());
   app.use('/api/models', createModelsRouter());
+  app.use('/api/whiteboards', createWhiteboardsRouter());
   app.use('/api/agent', createAgentRouter());
 
   app.get('/api/health', (_req: Request, res: Response<HealthCheckResponse>) => {
