@@ -62,6 +62,8 @@ const EXPLICIT_CLEAR_PATTERN =
   /\b(clear\s+(the\s+)?(canvas|whiteboard|board|everything|all)|erase\s+(everything|all)|reset\s+(the\s+)?(canvas|whiteboard))\b/i;
 const EXPLICIT_UNDO_PATTERN = /^\s*(undo(\s+that|\s+last)?)\s*[.!?]*$/i;
 const EXPLICIT_REDO_PATTERN = /^\s*(redo(\s+that)?)\s*[.!?]*$/i;
+const DELETE_TARGET_PATTERN =
+  /^\s*(remove|delete|erase)\s+(it|that|this|the\s+(last\s+)?(one|image|picture|drawing|shape|circle|square|rectangle|triangle|tiger|flower|ice\s+cream))\s*[.!?]*$/i;
 const FOLLOW_UP_STEPS_PATTERN =
   /^\s*((give|show|list|tell(\s+me)?|provide|explain)\s+(all\s+|the\s+|full\s+)?(steps|procedure|instructions|details)|explain\s+fully|where\s+are\s+the\s+steps|steps|all|continue|more|full\s+steps|all\s+steps)\s*[.!?]*$/i;
 const CORRECTION_REPORT_PATTERN =
@@ -145,6 +147,15 @@ function classifyDetailedIntent(
   }
   if (EXPLICIT_REDO_PATTERN.test(trimmed)) {
     return { intent: 'REDO', style, resolvedInstruction: trimmed, isFollowUp: false };
+  }
+  if (DELETE_TARGET_PATTERN.test(trimmed)) {
+    return {
+      intent: 'EDIT',
+      subject: findLastUserSubject(history),
+      style,
+      resolvedInstruction: trimmed,
+      isFollowUp: true,
+    };
   }
 
   // 2. Correction report ("Wrong", "Not correct") -> CLARIFY, never auto-undo

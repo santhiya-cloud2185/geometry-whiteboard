@@ -240,6 +240,25 @@ export class AgentOrchestrator {
     const history = Array.isArray(request.history) ? request.history : [];
     const context = classifyIntentAndContext(instruction, history);
 
+    const isExplicitCanvasEdit =
+      context.intent === 'UNDO' ||
+      context.intent === 'REDO' ||
+      context.intent === 'CLEAR_CANVAS' ||
+      context.intent === 'EDIT';
+
+    if (request.mode === 'geometry' && !isExplicitCanvasEdit) {
+      context.executionMode = 'GEOMETRY_MODE';
+    } else if (request.mode === 'realistic_drawing' && !isExplicitCanvasEdit) {
+      context.executionMode = 'REALISTIC_DRAWING_MODE';
+    } else if (
+      request.mode === 'learning' &&
+      !isExplicitCanvasEdit &&
+      context.intent !== 'DRAW_GEOMETRY' &&
+      context.intent !== 'DRAW_ILLUSTRATION'
+    ) {
+      context.executionMode = 'CHAT_LEARNING_MODE';
+    }
+
     if (context.intent === 'CLARIFY') {
       return {
         intent: 'EXPLAIN',
@@ -274,6 +293,15 @@ export class AgentOrchestrator {
                 ...(decl.parameters.required ? { required: decl.parameters.required } : {}),
               },
             }));
+    }
+
+    if (context.intent === 'EDIT' && context.isFollowUp) {
+      return this.validateToolCalls(
+        [{ name: 'erase', args: { targetId: '__last__' } }],
+        'Removed the last object from the whiteboard.',
+        context.resolvedInstruction,
+        mcpAvailable
+      );
     }
 
     if (context.executionMode === 'GEOMETRY_MODE' && context.intent === 'DRAW_GEOMETRY') {

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import type {
   AgentOrchestrationRequest,
   AgentOrchestrationResponse,
+  AskAiMode,
   SharedAIProviderId,
   TeachingLesson,
   WhiteboardAction,
@@ -76,6 +77,7 @@ export function AskAiAssistant({
   const [availableModels, setAvailableModels] = useState<SelectableModel[]>([]);
   const [modelsLoading, setModelsLoading] = useState(false);
   const [selectedModelKey, setSelectedModelKey] = useState<string>('');
+  const [selectedMode, setSelectedMode] = useState<AskAiMode>('geometry');
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -196,6 +198,7 @@ export function AskAiAssistant({
         instruction: trimmed,
         providerId: (selectedProvider as SharedAIProviderId) || 'gemini',
         ...(selectedModelId ? { modelId: selectedModelId } : {}),
+        mode: selectedMode,
         history: messages.slice(-10).map((m) => ({
           role: m.role,
           content: m.content,
@@ -342,6 +345,34 @@ export function AskAiAssistant({
               </div>
             </div>
 
+            <div className="grid grid-cols-3 gap-1 rounded-lg bg-slate-100 p-1" role="tablist" aria-label="AI mode">
+              {(
+                [
+                  { id: 'geometry', label: 'Geometry' },
+                  { id: 'realistic_drawing', label: 'Realistic Drawing' },
+                  { id: 'learning', label: 'Learning' },
+                ] as const
+              ).map((item) => {
+                const active = selectedMode === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setSelectedMode(item.id)}
+                    className={`rounded-md px-2 py-1 text-[11px] font-medium transition ${
+                      active
+                        ? 'bg-slate-900 text-white shadow-sm'
+                        : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
+
             <div className="flex items-center justify-between gap-2">
               <label
                 htmlFor="ask-ai-model-select"
@@ -457,7 +488,35 @@ export function AskAiAssistant({
           {/* Lesson step navigation & alignment */}
           {activeLesson && activeLesson.steps.length > 0 && (
             <div className="flex flex-col gap-2 border-t border-slate-200/80 bg-slate-50 px-3 py-2 text-xs">
-              <div className="flex items-center justify-between gap-2">
+              <div className="grid grid-cols-3 gap-1 rounded-lg bg-slate-100 p-1" role="tablist" aria-label="AI mode">
+              {(
+                [
+                  { id: 'geometry', label: 'Geometry' },
+                  { id: 'realistic_drawing', label: 'Realistic Drawing' },
+                  { id: 'learning', label: 'Learning' },
+                ] as const
+              ).map((item) => {
+                const active = selectedMode === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setSelectedMode(item.id)}
+                    className={`rounded-md px-2 py-1 text-[11px] font-medium transition ${
+                      active
+                        ? 'bg-slate-900 text-white shadow-sm'
+                        : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center justify-between gap-2">
                 <span className="font-medium text-slate-700">
                   {showAllSteps
                     ? `All ${activeLesson.steps.length} steps`

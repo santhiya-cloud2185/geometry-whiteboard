@@ -676,7 +676,20 @@ export class FabricWhiteboardEngine implements WhiteboardEngineAdapter {
           }
 
           case 'erase': {
-            const { x, y, radius } = action.params;
+            const { targetId, x, y, radius } = action.params;
+            if (targetId === '__last__' || (x === undefined && y === undefined)) {
+              const objects = this.fabricCanvas.getObjects();
+              const target = objects[objects.length - 1];
+              if (!target) {
+                errors.push('erase: no object found on the whiteboard to remove.');
+                break;
+              }
+              this.fabricCanvas.remove(target);
+              this.fabricCanvas.discardActiveObject();
+              executedCount++;
+              needsCommit = true;
+              break;
+            }
             if (x !== undefined && y !== undefined) {
               const eraserRadius =
                 radius !== undefined && radius > 0
