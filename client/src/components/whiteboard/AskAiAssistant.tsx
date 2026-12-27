@@ -69,6 +69,7 @@ const SUGGESTED_PROMPTS = [
 export function AskAiAssistant({
   onExecuteActions,
   onRenderLessonStep,
+  onRenderAnswer,
   onSetLessonAlignment,
 }: AskAiAssistantProps) {
   const [isOpen, setIsOpen] = useState(false);
@@ -376,6 +377,12 @@ export function AskAiAssistant({
         setActiveLesson(null);
         const result = onExecuteActions(data.proposedActions);
         executionErrors = result.errors;
+      } else if (data.intent === 'EXPLAIN' && data.responseText) {
+        setActiveLesson(null);
+        const result = onRenderAnswer?.(trimmed, data.responseText);
+        if (result && !result.rendered && result.error) {
+          executionErrors = [result.error];
+        }
       }
 
       const allErrors = [...validationErrors, ...executionErrors];

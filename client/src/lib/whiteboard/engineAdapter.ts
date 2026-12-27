@@ -523,8 +523,62 @@ export class FabricWhiteboardEngine implements WhiteboardEngineAdapter {
     return (this.fabricCanvas?.getObjects().length ?? 0) > 0;
   }
 
-  renderAiAnswer(_text: string, _question?: string): { rendered: boolean; error?: string } {
-    return { rendered: false };
+  renderAiAnswer(answerText: string, questionText?: string): { rendered: boolean; error?: string } {
+    if (!this.fabricCanvas) {
+      return { rendered: false, error: 'Canvas is not initialized.' };
+    }
+    const trimmed = answerText.trim();
+    if (!trimmed) {
+      return { rendered: false, error: 'Answer text is empty.' };
+    }
+
+    const blocks = parseAiAnswerBlocks(questionText ?? '', trimmed);
+    const items: FabricObject[] = [];
+    let currentY = 40;
+    const maxWidth = Math.min(520, Math.max(280, this.width - 80));
+
+    for (const block of blocks) {
+      const styleToken =
+        block.kind === 'question'
+          ? TEACHING_TYPOGRAPHY.question
+          : block.kind === 'heading'
+            ? TEACHING_TYPOGRAPHY.h2
+            : block.kind === 'step'
+              ? TEACHING_TYPOGRAPHY.step
+              : block.kind === 'bullet'
+                ? TEACHING_TYPOGRAPHY.bullet
+                : TEACHING_TYPOGRAPHY.paragraph;
+
+      const box = new Textbox(block.text, {
+        left: 40,
+        top: currentY,
+        width: maxWidth,
+        fontFamily: styleToken.fontFamily,
+        fontSize: styleToken.fontSize,
+        fontWeight: styleToken.fontWeight,
+        fill: styleToken.fill,
+        lineHeight: styleToken.lineHeight,
+        editable: true,
+        selectable: true,
+      });
+      items.push(box);
+      currentY += (box.height ?? 24) + styleToken.gapAfter;
+    }
+
+    if (items.length === 0) {
+      return { rendered: false, error: 'No renderable blocks.' };
+    }
+
+    const group = new Group(items, {
+      selectable: this.activeTool === 'select',
+      evented: this.activeTool === 'select' || this.activeTool === 'eraser',
+    });
+    group.setCoords();
+    this.placeNonOverlappingObjects([group]);
+    this.fabricCanvas.add(group);
+    this.fabricCanvas.requestRenderAll();
+    this.commitHistorySnapshot();
+    return { rendered: true };
   }
 
   executeAiActions(actions: WhiteboardAction[]): {

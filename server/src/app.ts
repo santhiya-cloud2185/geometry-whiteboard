@@ -21,7 +21,8 @@ export function createApp() {
     })
   );
   app.use(cookieParser());
-  app.use(express.json());
+  const jsonBodyLimit = process.env.JSON_BODY_LIMIT?.trim() || '25mb';
+  app.use(express.json({ limit: jsonBodyLimit }));
 
   app.use('/auth', createAuthRouter());
   app.use('/api/models', createModelsRouter());
