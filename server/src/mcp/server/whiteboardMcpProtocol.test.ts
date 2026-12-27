@@ -45,10 +45,9 @@ test('MCP protocol: tools/list, tools/call (valid & invalid), and graceful shutd
       arguments: { x: 100, y: 120, radius: 50, label: 'C1' },
     });
     assert.notEqual(callResult.isError, true);
-    assert.ok(Array.isArray(callResult.content));
-    const firstContent = callResult.content[0] as { type?: string; text?: string } | undefined;
+    const firstContent = callResult.content[0];
     assert.equal(firstContent?.type, 'text');
-    const action = JSON.parse(firstContent?.text ?? '');
+    const action = JSON.parse((firstContent as { type: 'text'; text: string }).text);
     assert.deepEqual(action, {
       type: 'draw_circle',
       params: { x: 100, y: 120, radius: 50, label: 'C1' },

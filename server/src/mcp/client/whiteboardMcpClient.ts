@@ -128,13 +128,8 @@ export class WhiteboardMcpClient {
         arguments: args,
       });
 
-      const contentItems = Array.isArray(result.content) ? result.content : [];
-      const firstText = contentItems.find(
-        (item: unknown): item is { type: 'text'; text: string } =>
-          typeof item === 'object' &&
-          item !== null &&
-          (item as { type?: unknown }).type === 'text' &&
-          typeof (item as { text?: unknown }).text === 'string'
+      const firstText = result.content.find(
+        (item): item is { type: 'text'; text: string } => item.type === 'text'
       )?.text;
 
       if (result.isError) {
