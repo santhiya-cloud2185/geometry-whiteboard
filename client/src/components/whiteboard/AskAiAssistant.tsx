@@ -76,9 +76,40 @@ export function AskAiAssistant({
   const [availableModels, setAvailableModels] = useState<SelectableModel[]>([]);
   const [modelsLoading, setModelsLoading] = useState(false);
   const [selectedModelKey, setSelectedModelKey] = useState<string>('');
+  const [speechSupported, setSpeechSupported] = useState(false);
+  const [isListening, setIsListening] = useState(false);
+  const [ttsSupported, setTtsSupported] = useState(false);
+  const [speakingMessageId, setSpeakingMessageId] = useState<string | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const recognitionRef = useRef<SpeechRecognition | null>(null);
+  const voiceCancelledRef = useRef(false);
+  const voiceBaseTextRef = useRef('');
+  const voiceGotResultRef = useRef(false);
+  const voiceHadErrorRef = useRef(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    setSpeechSupported(
+      Boolean(window.SpeechRecognition ?? window.webkitSpeechRecognition)
+    );
+    setTtsSupported(
+      'speechSynthesis' in window &&
+        typeof window.SpeechSynthesisUtterance !== 'undefined'
+    );
+
+    return () => {
+      if (recognitionRef.current) {
+        voiceCancelledRef.current = true;
+        recognitionRef.current.abort();
+        recognitionRef.current = null;
+      }
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -171,9 +202,170 @@ export function AskAiAssistant({
     }
   }, [isOpen]);
 
+  const stopSpeechPlayback = () => {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    setSpeakingMessageId(null);
+  };
+
+  const toggleSpeakMessage = (message: ChatMessage) => {
+    if (!ttsSupported || typeof window === 'undefined') {
+      return;
+    }
+
+    if (speakingMessageId === message.id) {
+      stopSpeechPlayback();
+      return;
+    }
+
+    stopSpeechPlayback();
+    const cleanText = message.content
+      .replace(/```[\s\S]*?```/g, ' ')
+      .replace(/[*_`#>]+/g, '')
+      .replace(/\$\$/g, '')
+      .replace(/\$/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    if (!cleanText) {
+      return;
+    }
+
+    const utterance = new window.SpeechSynthesisUtterance(cleanText);
+    utterance.lang = navigator.language || 'en-US';
+    utterance.onend = () => {
+      setSpeakingMessageId((current) => (current === message.id ? null : current));
+    };
+    utterance.onerror = () => {
+      setSpeakingMessageId((current) => (current === message.id ? null : current));
+    };
+
+    setSpeakingMessageId(message.id);
+    window.speechSynthesis.speak(utterance);
+  };
+
+  const stopVoiceInput = (cancel = false) => {
+    const recognition = recognitionRef.current;
+    if (!recognition) {
+      setIsListening(false);
+      return;
+    }
+
+    voiceCancelledRef.current = cancel;
+    if (cancel) {
+      setInputValue(voiceBaseTextRef.current);
+      recognition.abort();
+    } else {
+      recognition.stop();
+    }
+    setIsListening(false);
+  };
+
+  const startVoiceInput = () => {
+    if (isLoading) return;
+
+    if (isListening) {
+      stopVoiceInput(false);
+      return;
+    }
+
+    const SpeechRecognitionCtor =
+      typeof window !== 'undefined'
+        ? window.SpeechRecognition ?? window.webkitSpeechRecognition
+        : undefined;
+
+    if (!SpeechRecognitionCtor) {
+      setError(
+        'Voice input is not supported in this browser. Please type your question or try Chrome or Edge.'
+      );
+      return;
+    }
+
+    setError(null);
+    voiceCancelledRef.current = false;
+    voiceGotResultRef.current = false;
+    voiceHadErrorRef.current = false;
+    voiceBaseTextRef.current = inputValue.trimEnd();
+
+    try {
+      const recognition = new SpeechRecognitionCtor();
+      recognition.continuous = false;
+      recognition.interimResults = true;
+      recognition.lang = navigator.language || 'en-US';
+
+      recognition.onstart = () => {
+        setIsListening(true);
+      };
+
+      recognition.onresult = (event) => {
+        if (voiceCancelledRef.current) return;
+        let transcript = '';
+        for (let i = 0; i < event.results.length; i++) {
+          const result = event.results[i];
+          if (result?.[0]?.transcript) {
+            transcript += result[0].transcript;
+          }
+        }
+        const trimmedTranscript = transcript.trim();
+        if (trimmedTranscript) {
+          voiceGotResultRef.current = true;
+          const prefix = voiceBaseTextRef.current;
+          setInputValue(prefix ? `${prefix} ${trimmedTranscript}` : trimmedTranscript);
+        }
+      };
+
+      recognition.onerror = (event) => {
+        voiceHadErrorRef.current = true;
+        if (event.error === 'aborted' && voiceCancelledRef.current) {
+          return;
+        }
+        if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+          setError(
+            'Microphone permission was denied. Please allow microphone access in your browser settings.'
+          );
+        } else if (event.error === 'no-speech') {
+          setError('No speech detected. Please try speaking again.');
+        } else if (event.error === 'audio-capture') {
+          setError('No microphone was found. Please check your audio device.');
+        } else if (event.error === 'network') {
+          setError('Speech recognition network error. Please check your connection and try again.');
+        } else {
+          setError('Could not capture voice input. Please try again or type your question.');
+        }
+      };
+
+      recognition.onend = () => {
+        recognitionRef.current = null;
+        setIsListening(false);
+        if (
+          !voiceCancelledRef.current &&
+          !voiceHadErrorRef.current &&
+          !voiceGotResultRef.current
+        ) {
+          setError('No speech detected. Please try speaking again.');
+        }
+        if (!voiceCancelledRef.current) {
+          inputRef.current?.focus();
+        }
+      };
+
+      recognitionRef.current = recognition;
+      recognition.start();
+    } catch {
+      recognitionRef.current = null;
+      setIsListening(false);
+      setError('Unable to start microphone. Please check permissions and try again.');
+    }
+  };
+
   const sendMessage = async (rawText?: string) => {
     const trimmed = (rawText ?? inputValue).trim();
     if (!trimmed || isLoading) return;
+
+    if (isListening) {
+      stopVoiceInput(false);
+    }
 
     const userMessage: ChatMessage = {
       id: `user-${Date.now()}`,
@@ -321,6 +513,7 @@ export function AskAiAssistant({
                   <button
                     type="button"
                     onClick={() => {
+                      stopSpeechPlayback();
                       setMessages([]);
                       setError(null);
                     }}
@@ -332,7 +525,13 @@ export function AskAiAssistant({
                 )}
                 <button
                   type="button"
-                  onClick={() => setIsOpen(false)}
+                  onClick={() => {
+                    if (isListening) {
+                      stopVoiceInput(true);
+                    }
+                    stopSpeechPlayback();
+                    setIsOpen(false);
+                  }}
                   className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
                   aria-label="Close Ask AI"
                   title="Close"
@@ -414,7 +613,35 @@ export function AskAiAssistant({
                     }`}
                   >
                     {message.role === 'assistant' ? (
-                      <FormattedLessonContent content={message.content} />
+                      <>
+                        <FormattedLessonContent content={message.content} />
+                        {ttsSupported && (
+                          <div className="mt-2 flex justify-end border-t border-slate-200/70 pt-1.5">
+                            <button
+                              type="button"
+                              onClick={() => toggleSpeakMessage(message)}
+                              aria-label={
+                                speakingMessageId === message.id
+                                  ? 'Stop reading response aloud'
+                                  : 'Read response aloud'
+                              }
+                              className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-800"
+                            >
+                              {speakingMessageId === message.id ? (
+                                <>
+                                  <StopSquareIcon className="h-3 w-3 text-rose-600" />
+                                  <span className="text-rose-600">Stop</span>
+                                </>
+                              ) : (
+                                <>
+                                  <SpeakerIcon className="h-3 w-3" />
+                                  <span>Listen</span>
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        )}
+                      </>
                     ) : (
                       message.content
                     )}
@@ -536,6 +763,36 @@ export function AskAiAssistant({
             </div>
           )}
 
+          {/* Listening indicator */}
+          {isListening && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="flex items-center justify-between gap-2 border-t border-rose-200 bg-rose-50 px-3 py-1.5 text-xs text-rose-700"
+            >
+              <div className="flex items-center gap-2 font-medium">
+                <span className="h-2 w-2 animate-pulse rounded-full bg-rose-500" />
+                <span>Listening... speak your question</span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => stopVoiceInput(false)}
+                  className="rounded-md bg-rose-600 px-2 py-0.5 text-[11px] font-medium text-white transition hover:bg-rose-700"
+                >
+                  Stop
+                </button>
+                <button
+                  type="button"
+                  onClick={() => stopVoiceInput(true)}
+                  className="rounded-md border border-rose-200 bg-white px-2 py-0.5 text-[11px] font-medium text-rose-700 transition hover:bg-rose-100"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Input area */}
           <form
             onSubmit={(event) => {
@@ -550,10 +807,43 @@ export function AskAiAssistant({
               value={inputValue}
               onChange={(event) => setInputValue(event.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder="Ask a question..."
+              placeholder={
+                isListening ? 'Listening...' : 'Ask a question...'
+              }
               disabled={isLoading}
               className="max-h-24 min-h-[36px] flex-1 resize-none rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:bg-white focus:outline-none disabled:opacity-60"
             />
+            <button
+              type="button"
+              onClick={startVoiceInput}
+              disabled={isLoading || !speechSupported}
+              aria-label={
+                !speechSupported
+                  ? 'Voice input not supported in this browser'
+                  : isListening
+                    ? 'Stop voice input'
+                    : 'Start voice input'
+              }
+              aria-pressed={isListening}
+              title={
+                !speechSupported
+                  ? 'Voice input is not supported in this browser'
+                  : isListening
+                    ? 'Stop listening'
+                    : 'Speak your question'
+              }
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition disabled:cursor-not-allowed disabled:opacity-40 ${
+                isListening
+                  ? 'border-rose-300 bg-rose-50 text-rose-600 hover:bg-rose-100'
+                  : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900'
+              }`}
+            >
+              {isListening ? (
+                <StopSquareIcon className="h-4 w-4" />
+              ) : (
+                <MicIcon className="h-4 w-4" />
+              )}
+            </button>
             <button
               type="submit"
               disabled={!inputValue.trim() || isLoading}
@@ -631,6 +921,57 @@ function SendIcon({ className }: { className?: string }) {
     >
       <path d="M22 2L11 13" />
       <path d="M22 2L15 22l-4-9-9-4 20-7z" />
+    </svg>
+  );
+}
+
+function MicIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <rect x="9" y="2" width="6" height="12" rx="3" />
+      <path d="M5 10v2a7 7 0 0 0 14 0v-2" />
+      <line x1="12" y1="19" x2="12" y2="22" />
+    </svg>
+  );
+}
+
+function SpeakerIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+      <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+      <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+    </svg>
+  );
+}
+
+function StopSquareIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      className={className}
+      aria-hidden="true"
+    >
+      <rect x="6" y="6" width="12" height="12" rx="2" />
     </svg>
   );
 }

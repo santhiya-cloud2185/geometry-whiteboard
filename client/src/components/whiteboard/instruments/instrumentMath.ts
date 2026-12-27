@@ -22,6 +22,34 @@ export function normalizeAngleDeg(deg: number): number {
   return mod < 0 ? mod + 360 : mod;
 }
 
+export function cmToPx(cm: number, pxPerCm: number): number {
+  return Math.round(cm * pxPerCm);
+}
+
+export function pxToCm(px: number, pxPerCm: number): number {
+  return px / pxPerCm;
+}
+
+export function formatMeasurement(value: number, maxDecimals = 2): string {
+  return value.toFixed(maxDecimals).replace(/\.?0+$/, '');
+}
+
+export function parseBoundedNumber(
+  raw: string,
+  min: number,
+  max: number
+): number | null {
+  const trimmed = raw.trim();
+  if (trimmed === '') {
+    return null;
+  }
+  const parsed = Number(trimmed);
+  if (!Number.isFinite(parsed) || parsed < min || parsed > max) {
+    return null;
+  }
+  return parsed;
+}
+
 export function projectPointOntoSegment(
   px: number,
   py: number,

@@ -5,7 +5,11 @@ import { PX_PER_CM } from '@/constants/whiteboard';
 import { CloseIcon } from '@/components/whiteboard/WhiteboardIcons';
 import {
   clamp,
+  cmToPx,
+  formatMeasurement,
   getCanvasLocalPoint,
+  parseBoundedNumber,
+  pxToCm,
   startPointerDrag,
 } from '@/components/whiteboard/instruments/instrumentMath';
 import type { ToolStyleSettings, WhiteboardEngineAdapter } from '@/types/whiteboard';
@@ -21,6 +25,9 @@ interface CompassInstrumentProps {
 
 const MIN_RADIUS_PX = 28;
 const MAX_RADIUS_PX = 340;
+const MIN_RADIUS_CM = pxToCm(MIN_RADIUS_PX, PX_PER_CM);
+const MAX_RADIUS_CM = pxToCm(MAX_RADIUS_PX, PX_PER_CM);
+const INITIAL_RADIUS_PX = 120;
 const OVERLAY_ID = 'compass-live-arc';
 
 export function CompassInstrument({
@@ -35,9 +42,42 @@ export function CompassInstrument({
     x: Math.max(180, Math.round((canvasWidth || 800) * 0.44)),
     y: Math.max(160, Math.round((canvasHeight || 600) * 0.5)),
   }));
-  const [radius, setRadius] = useState(120);
+  const [radius, setRadius] = useState(INITIAL_RADIUS_PX);
+  const [radiusInput, setRadiusInput] = useState(() =>
+    formatMeasurement(pxToCm(INITIAL_RADIUS_PX, PX_PER_CM))
+  );
+  const [radiusError, setRadiusError] = useState<string | null>(null);
   const [angleRad, setAngleRad] = useState(-0.35);
   const [isSweeping, setIsSweeping] = useState(false);
+
+  const syncRadius = (nextRadiusPx: number) => {
+    const clampedPx = Math.round(clamp(nextRadiusPx, MIN_RADIUS_PX, MAX_RADIUS_PX));
+    setRadius(clampedPx);
+    setRadiusInput(formatMeasurement(pxToCm(clampedPx, PX_PER_CM)));
+    setRadiusError(null);
+  };
+
+  const handleRadiusInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const raw = e.target.value;
+    setRadiusInput(raw);
+    const parsedCm = parseBoundedNumber(raw, MIN_RADIUS_CM, MAX_RADIUS_CM);
+    if (parsedCm === null) {
+      setRadiusError(`Enter ${MIN_RADIUS_CM}–${MAX_RADIUS_CM} cm`);
+      return;
+    }
+    setRadiusError(null);
+    setRadius(clamp(cmToPx(parsedCm, PX_PER_CM), MIN_RADIUS_PX, MAX_RADIUS_PX));
+  };
+
+  const handleRadiusInputBlur = () => {
+    const parsedCm = parseBoundedNumber(radiusInput, MIN_RADIUS_CM, MAX_RADIUS_CM);
+    if (parsedCm === null) {
+      setRadiusInput(formatMeasurement(pxToCm(radius, PX_PER_CM)));
+      setRadiusError(null);
+      return;
+    }
+    syncRadius(cmToPx(parsedCm, PX_PER_CM));
+  };
 
   const tipX = center.x + radius * Math.cos(angleRad);
   const tipY = center.y + radius * Math.sin(angleRad);
@@ -57,7 +97,7 @@ export function CompassInstrument({
 
   const radiusHandleX = center.x + radius * 0.62 * Math.cos(angleRad);
   const radiusHandleY = center.y + radius * 0.62 * Math.sin(angleRad);
-  const radiusCm = (radius / PX_PER_CM).toFixed(1);
+  const radiusCm = formatMeasurement(pxToCm(radius, PX_PER_CM));
 
   const handleMoveCompass = (e: React.PointerEvent<Element>) => {
     const container = containerRef.current;
@@ -98,7 +138,7 @@ export function CompassInstrument({
         const nextR = Math.round(
           clamp(Math.hypot(pt.x - center.x, pt.y - center.y), MIN_RADIUS_PX, MAX_RADIUS_PX)
         );
-        setRadius(nextR);
+        syncRadius(nextR);
         setAngleRad(Math.atan2(pt.y - center.y, pt.x - center.x));
       },
     });
@@ -325,23 +365,57 @@ export function CompassInstrument({
       </svg>
 
       {/* Compact Instrument Control Bar */}
-      <div className="pointer-events-auto absolute top-3 left-1/2 flex -translate-x-1/2 flex-wrap items-center gap-2 rounded-2xl border border-slate-200/90 bg-white/95 px-3 py-1.5 text-xs shadow-lg backdrop-blur-md">
+      <div className="pointer-events-auto absolute top-3 left-1/2 flex max-w-[calc(100%-1rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-2xl border border-slate-200/90 bg-white/95 px-3 py-1.5 text-xs shadow-lg backdrop-blur-md">
         <span className="font-semibold text-slate-900">Compass</span>
         <span className="text-slate-300" aria-hidden="true">|</span>
-        <label className="flex items-center gap-2 text-slate-600">
-          <span className="font-medium tabular-nums">
-            r = {radiusCm} cm ({radius} px)
-          </span>
+        <label className="flex items-center gap-1.5 text-slate-600">
+          <span className="font-medium">r =</span>
           <input
-            type="range"
-            min={MIN_RADIUS_PX}
-            max={MAX_RADIUS_PX}
-            value={radius}
-            aria-label="Compass radius"
-            onChange={(e) => setRadius(Number(e.target.value))}
-            className="h-1.5 w-24 cursor-pointer accent-indigo-600"
+            type="number"
+            inputMode="decimal"
+            min={MIN_RADIUS_CM}
+            max={MAX_RADIUS_CM}
+            step="0.1"
+            value={radiusInput}
+            aria-label="Compass radius in centimeters"
+            aria-invalid={radiusError !== null}
+            title={`Radius between ${MIN_RADIUS_CM} and ${MAX_RADIUS_CM} cm (1 cm = ${PX_PER_CM} px)`}
+            onChange={handleRadiusInputChange}
+            onBlur={handleRadiusInputBlur}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.currentTarget.blur();
+              } else if (e.key === 'Escape') {
+                setRadiusInput(formatMeasurement(pxToCm(radius, PX_PER_CM)));
+                setRadiusError(null);
+                e.currentTarget.blur();
+              }
+            }}
+            className={`w-16 rounded-md border bg-white px-1.5 py-0.5 text-right font-medium tabular-nums text-slate-900 outline-none focus:ring-2 ${
+              radiusError
+                ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-200'
+                : 'border-slate-300 focus:border-indigo-500 focus:ring-indigo-200'
+            }`}
           />
+          <span className="font-medium text-slate-600">cm</span>
+          <span className="hidden font-medium tabular-nums text-slate-400 sm:inline">
+            ({radiusCm} cm · {radius} px)
+          </span>
         </label>
+        {radiusError && (
+          <span role="alert" className="text-[11px] font-medium text-rose-600">
+            {radiusError}
+          </span>
+        )}
+        <input
+          type="range"
+          min={MIN_RADIUS_PX}
+          max={MAX_RADIUS_PX}
+          value={radius}
+          aria-label="Compass radius slider"
+          onChange={(e) => syncRadius(Number(e.target.value))}
+          className="h-1.5 w-20 cursor-pointer accent-indigo-600 sm:w-24"
+        />
         <button
           type="button"
           onClick={handleDrawFullCircle}
