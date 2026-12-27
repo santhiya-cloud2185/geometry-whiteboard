@@ -32,5 +32,6 @@ export function requireAuth(
     return;
   }
 
+  (req as Request & { user?: typeof user }).user = user;
   next();
 }

@@ -59,6 +59,13 @@ export async function createWhiteboard(
   title: string,
   canvasState: Record<string, unknown>
 ): Promise<WhiteboardRecord> {
+  await query(
+    `INSERT INTO users (id, email, name)
+     VALUES ($1, $2, $3)
+     ON CONFLICT (id) DO NOTHING`,
+    [userId, `${userId}@local`, 'Whiteboard User']
+  );
+
   const id = `wb_${crypto.randomUUID()}`;
   const { rows } = await query<WhiteboardRow>(
     `INSERT INTO whiteboard_work (id, user_id, title, canvas_state)
