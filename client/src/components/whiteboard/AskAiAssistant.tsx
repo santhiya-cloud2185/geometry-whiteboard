@@ -78,9 +78,104 @@ export function AskAiAssistant({
   const [modelsLoading, setModelsLoading] = useState(false);
   const [selectedModelKey, setSelectedModelKey] = useState<string>('');
   const [selectedMode, setSelectedMode] = useState<AskAiMode>('geometry');
+  const [isListening, setIsListening] = useState(false);
+  const [voiceLang, setVoiceLang] = useState<'en-IN' | 'ta-IN'>('en-IN');
+  const [voiceError, setVoiceError] = useState<string | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const recognitionRef = useRef<{ stop: () => void } | null>(null);
+  const baseInputRef = useRef<string>('');
+
+  useEffect(() => {
+    return () => {
+      recognitionRef.current?.stop();
+      recognitionRef.current = null;
+    };
+  }, []);
+
+  const toggleVoiceInput = () => {
+    if (isListening) {
+      recognitionRef.current?.stop();
+      setIsListening(false);
+      return;
+    }
+
+    setVoiceError(null);
+    const win = window as unknown as {
+      SpeechRecognition?: new () => {
+        lang: string;
+        interimResults: boolean;
+        continuous: boolean;
+        onresult: ((event: { resultIndex: number; results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null;
+        onerror: ((event: { error?: string }) => void) | null;
+        onend: (() => void) | null;
+        start: () => void;
+        stop: () => void;
+      };
+      webkitSpeechRecognition?: new () => {
+        lang: string;
+        interimResults: boolean;
+        continuous: boolean;
+        onresult: ((event: { resultIndex: number; results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null;
+        onerror: ((event: { error?: string }) => void) | null;
+        onend: (() => void) | null;
+        start: () => void;
+        stop: () => void;
+      };
+    };
+
+    const SpeechRecognitionCtor = win.SpeechRecognition || win.webkitSpeechRecognition;
+    if (!SpeechRecognitionCtor) {
+      setVoiceError('Speech recognition is not supported in this browser. You can still type your prompt.');
+      return;
+    }
+
+    try {
+      const recognition = new SpeechRecognitionCtor();
+      recognition.lang = voiceLang;
+      recognition.interimResults = true;
+      recognition.continuous = true;
+      baseInputRef.current = inputValue.trim();
+
+      recognition.onresult = (event) => {
+        let transcript = '';
+        for (let i = 0; i < event.results.length; i++) {
+          transcript += event.results[i]?.[0]?.transcript ?? '';
+        }
+        const prefix = baseInputRef.current ? `${baseInputRef.current} ` : '';
+        setInputValue(`${prefix}${transcript}`.trimStart());
+      };
+
+      recognition.onerror = (event) => {
+        const code = event.error ?? 'unknown';
+        if (code === 'not-allowed' || code === 'service-not-allowed') {
+          setVoiceError('Microphone permission denied. Please allow access or type your prompt.');
+        } else if (code === 'audio-capture') {
+          setVoiceError('No microphone was found on this device.');
+        } else if (code === 'no-speech') {
+          setVoiceError('No speech detected. Try speaking again or type your prompt.');
+        } else if (code !== 'aborted') {
+          setVoiceError('Voice recognition stopped unexpectedly. You can continue typing.');
+        }
+        setIsListening(false);
+        recognitionRef.current = null;
+      };
+
+      recognition.onend = () => {
+        setIsListening(false);
+        recognitionRef.current = null;
+      };
+
+      recognitionRef.current = recognition;
+      recognition.start();
+      setIsListening(true);
+    } catch {
+      setVoiceError('Unable to start voice recognition. You can continue typing.');
+      setIsListening(false);
+      recognitionRef.current = null;
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -596,23 +691,73 @@ export function AskAiAssistant({
           )}
 
           {/* Input area */}
+          {(isListening || voiceError) && (
+            <div className="flex items-center justify-between gap-2 border-t border-slate-200/80 bg-slate-50 px-3 py-1.5 text-[11px]">
+              {isListening ? (
+                <span className="flex items-center gap-1.5 font-medium text-rose-600">
+                  <span className="h-2 w-2 animate-pulse rounded-full bg-rose-600" />
+                  Listening ({voiceLang === 'ta-IN' ? 'Tamil' : 'English'})...
+                </span>
+              ) : (
+                <span className="text-amber-700">{voiceError}</span>
+              )}
+              {voiceError && (
+                <button
+                  type="button"
+                  onClick={() => setVoiceError(null)}
+                  className="text-slate-500 hover:text-slate-800"
+                >
+                  Dismiss
+                </button>
+              )}
+            </div>
+          )}
           <form
             onSubmit={(event) => {
               event.preventDefault();
+              if (isListening) {
+                recognitionRef.current?.stop();
+                setIsListening(false);
+              }
               sendMessage();
             }}
-            className="flex items-end gap-2 border-t border-slate-200/80 bg-white px-3 py-2.5"
+            className="flex items-end gap-1.5 border-t border-slate-200/80 bg-white px-3 py-2.5"
           >
+            <select
+              aria-label="Voice input language"
+              value={voiceLang}
+              onChange={(event) => setVoiceLang(event.target.value as 'en-IN' | 'ta-IN')}
+              disabled={isListening || isLoading}
+              className="h-9 shrink-0 rounded-lg border border-slate-200 bg-slate-50 px-1.5 text-[11px] font-medium text-slate-700 focus:border-slate-400 focus:outline-none disabled:opacity-60"
+              title="Voice recognition language"
+            >
+              <option value="en-IN">EN</option>
+              <option value="ta-IN">TA</option>
+            </select>
             <textarea
               ref={inputRef}
               rows={1}
               value={inputValue}
               onChange={(event) => setInputValue(event.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder="Ask a question..."
+              placeholder={isListening ? 'Listening...' : 'Ask a question...'}
               disabled={isLoading}
               className="max-h-24 min-h-[36px] flex-1 resize-none rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:bg-white focus:outline-none disabled:opacity-60"
             />
+            <button
+              type="button"
+              onClick={toggleVoiceInput}
+              disabled={isLoading}
+              aria-label={isListening ? 'Stop voice input' : 'Start voice input'}
+              title={isListening ? 'Stop listening' : 'Speak prompt'}
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition ${
+                isListening
+                  ? 'border-rose-300 bg-rose-50 text-rose-600'
+                  : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              } disabled:cursor-not-allowed disabled:opacity-50`}
+            >
+              <MicIcon className="h-4 w-4" />
+            </button>
             <button
               type="submit"
               disabled={!inputValue.trim() || isLoading}
@@ -690,6 +835,25 @@ function SendIcon({ className }: { className?: string }) {
     >
       <path d="M22 2L11 13" />
       <path d="M22 2L15 22l-4-9-9-4 20-7z" />
+    </svg>
+  );
+}
+
+function MicIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+      <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+      <line x1="12" x2="12" y1="19" y2="22" />
     </svg>
   );
 }

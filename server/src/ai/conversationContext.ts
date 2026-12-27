@@ -78,7 +78,7 @@ const REALISTIC_STYLE_PATTERN =
 const PENCIL_STYLE_PATTERN = /\b(pencil\s+sketch|use\s+pencil|pencil|sketch\s+style)\b/i;
 const DRAW_VERB_PATTERN = /\b(draw|sketch|plot|create|construct)\b/i;
 const GEOMETRY_SHAPE_PATTERN =
-  /\b(circle|triangle|rectangle|square|line|polygon|angle|radius|diameter)\b/i;
+  /\b(circle|triangle|rectangle|square|pentagon|hexagon|heptagon|octagon|rhombus|parallelogram|trapezoid|ellipse|oval|line|polygon|angle|radius|diameter)\b/i;
 
 export function findIllustrationSubject(text: string): IllustrationSubject | undefined {
   const lower = text.toLowerCase();

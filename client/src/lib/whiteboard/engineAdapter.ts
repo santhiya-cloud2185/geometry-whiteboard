@@ -433,6 +433,76 @@ export class FabricWhiteboardEngine implements WhiteboardEngineAdapter {
     this.commitHistorySnapshot();
   }
 
+  private placeNonOverlappingObjects(newObjects: FabricObject[]): void {
+    if (!this.fabricCanvas || newObjects.length === 0) return;
+    const existing = this.fabricCanvas.getObjects();
+    if (existing.length === 0) return;
+
+    const padding = 24;
+    const existingBoxes = existing.map((obj) => {
+      const r = obj.getBoundingRect();
+      return {
+        left: r.left - padding,
+        top: r.top - padding,
+        right: r.left + r.width + padding,
+        bottom: r.top + r.height + padding,
+      };
+    });
+
+    const rects = newObjects.map((o) => o.getBoundingRect());
+    const minLeft = Math.min(...rects.map((r) => r.left));
+    const minTop = Math.min(...rects.map((r) => r.top));
+    const maxRight = Math.max(...rects.map((r) => r.left + r.width));
+    const maxBottom = Math.max(...rects.map((r) => r.top + r.height));
+    const groupW = maxRight - minLeft;
+    const groupH = maxBottom - minTop;
+
+    const collides = (dx: number, dy: number) => {
+      const l = minLeft + dx;
+      const t = minTop + dy;
+      const r = l + groupW;
+      const b = t + groupH;
+      if (l < padding || t < padding || r > this.width - padding || b > this.height - padding) {
+        return true;
+      }
+      return existingBoxes.some(
+        (box) => l < box.right && r > box.left && t < box.bottom && b > box.top
+      );
+    };
+
+    if (!collides(0, 0)) return;
+
+    const step = 40;
+    let bestDx = 0;
+    let bestDy = 0;
+    let bestDist = Infinity;
+
+    for (let y = padding; y <= Math.max(padding, this.height - groupH - padding); y += step) {
+      for (let x = padding; x <= Math.max(padding, this.width - groupW - padding); x += step) {
+        const dx = x - minLeft;
+        const dy = y - minTop;
+        if (!collides(dx, dy)) {
+          const dist = dx * dx + dy * dy;
+          if (dist < bestDist) {
+            bestDist = dist;
+            bestDx = dx;
+            bestDy = dy;
+          }
+        }
+      }
+    }
+
+    if (bestDist < Infinity) {
+      for (const obj of newObjects) {
+        obj.set({
+          left: (obj.left ?? 0) + bestDx,
+          top: (obj.top ?? 0) + bestDy,
+        });
+        obj.setCoords();
+      }
+    }
+  }
+
   executeAiActions(actions: WhiteboardAction[]): {
     executedCount: number;
     errors: string[];
@@ -478,7 +548,7 @@ export class FabricWhiteboardEngine implements WhiteboardEngineAdapter {
               selectable,
               evented,
             });
-            this.fabricCanvas.add(circle);
+            const created: FabricObject[] = [circle];
             if (label) {
               const text = new IText(label, {
                 left: x,
@@ -489,8 +559,10 @@ export class FabricWhiteboardEngine implements WhiteboardEngineAdapter {
                 selectable,
                 evented,
               });
-              this.fabricCanvas.add(text);
+              created.push(text);
             }
+            this.placeNonOverlappingObjects(created);
+            created.forEach((obj) => this.fabricCanvas?.add(obj));
             executedCount++;
             needsCommit = true;
             break;
@@ -634,7 +706,7 @@ export class FabricWhiteboardEngine implements WhiteboardEngineAdapter {
                 evented,
               }
             );
-            this.fabricCanvas.add(polygon);
+            const created: FabricObject[] = [polygon];
             const firstPoint = points[0];
             if (label && firstPoint) {
               const text = new IText(label, {
@@ -646,8 +718,10 @@ export class FabricWhiteboardEngine implements WhiteboardEngineAdapter {
                 selectable,
                 evented,
               });
-              this.fabricCanvas.add(text);
+              created.push(text);
             }
+            this.placeNonOverlappingObjects(created);
+            created.forEach((obj) => this.fabricCanvas?.add(obj));
             executedCount++;
             needsCommit = true;
             break;
@@ -1244,6 +1318,8 @@ export class FabricWhiteboardEngine implements WhiteboardEngineAdapter {
       evented: this.activeTool === 'select' || this.activeTool === 'eraser',
     });
 
+    img.setCoords();
+    this.placeNonOverlappingObjects([img]);
     this.fabricCanvas.add(img);
     if (this.activeTool === 'select') {
       this.fabricCanvas.setActiveObject(img);

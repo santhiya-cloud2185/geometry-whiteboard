@@ -385,7 +385,7 @@ export class AgentOrchestrator {
       }
     }
 
-    if (context.executionMode === 'REALISTIC_DRAWING_MODE') {
+    if (context.executionMode === 'REALISTIC_DRAWING_MODE' && request.mode !== 'geometry') {
       const imageProvider = this.imageRegistry.getDefaultConfiguredProvider();
       if (!imageProvider) {
         return {
