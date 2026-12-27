@@ -16,7 +16,6 @@ import {
   registerLocalUser,
   resetLocalUserPassword,
   toAuthenticatedUser,
-  upsertGoogleUser,
   verifyLocalUserEmail,
 } from '../services/userStore';
 
@@ -142,15 +141,16 @@ export function createAuthRouter(): Router {
         return;
       }
 
-      const googleUser = await upsertGoogleUser({
-        id: payload.sub,
-        email: payload.email,
-        name: payload.name || payload.email,
-        picture: payload.picture,
-        emailVerified: Boolean(payload.email_verified),
-      });
-
-      const sessionToken = await createSession(googleUser, config.sessionSecret);
+      const sessionToken = createSession(
+        {
+          id: payload.sub,
+          email: payload.email,
+          name: payload.name || payload.email,
+          picture: payload.picture,
+          emailVerified: Boolean(payload.email_verified),
+        },
+        config.sessionSecret
+      );
 
       res.cookie(SESSION_COOKIE_NAME, sessionToken, {
         httpOnly: true,
@@ -171,7 +171,7 @@ export function createAuthRouter(): Router {
     }
   });
 
-  router.get('/me', async (req: Request, res: Response) => {
+  router.get('/me', (req: Request, res: Response) => {
     try {
       const config = getAuthConfig();
       const sessionToken =
@@ -179,7 +179,7 @@ export function createAuthRouter(): Router {
           ? req.cookies[SESSION_COOKIE_NAME]
           : undefined;
 
-      const user = await getSessionUser(sessionToken, config.sessionSecret);
+      const user = getSessionUser(sessionToken, config.sessionSecret);
       if (!user) {
         res.status(401).json({
           error: 'Unauthorized',
@@ -200,7 +200,7 @@ export function createAuthRouter(): Router {
     }
   });
 
-  router.post('/logout', async (req: Request, res: Response) => {
+  router.post('/logout', (req: Request, res: Response) => {
     try {
       const config = getAuthConfig();
       const sessionToken =
@@ -208,7 +208,7 @@ export function createAuthRouter(): Router {
           ? req.cookies[SESSION_COOKIE_NAME]
           : undefined;
 
-      await deleteSession(sessionToken, config.sessionSecret);
+      deleteSession(sessionToken, config.sessionSecret);
 
       res.clearCookie(SESSION_COOKIE_NAME, {
         httpOnly: true,
@@ -228,7 +228,7 @@ export function createAuthRouter(): Router {
     }
   });
 
-  router.post('/register', async (req: Request, res: Response) => {
+  router.post('/register', (req: Request, res: Response) => {
     const { email, password, name } = (req.body ?? {}) as {
       email?: unknown;
       password?: unknown;
@@ -254,7 +254,7 @@ export function createAuthRouter(): Router {
     }
 
     try {
-      const { verificationToken } = await registerLocalUser(
+      const { verificationToken } = registerLocalUser(
         email,
         password,
         typeof name === 'string' ? name : undefined
@@ -273,7 +273,7 @@ export function createAuthRouter(): Router {
     }
   });
 
-  router.post('/verify-email', async (req: Request, res: Response) => {
+  router.post('/verify-email', (req: Request, res: Response) => {
     const { token } = (req.body ?? {}) as { token?: unknown };
     if (typeof token !== 'string' || !token.trim()) {
       res.status(400).json({
@@ -284,7 +284,7 @@ export function createAuthRouter(): Router {
       return;
     }
 
-    const userRecord = await verifyLocalUserEmail(token.trim());
+    const userRecord = verifyLocalUserEmail(token.trim());
     if (!userRecord) {
       res.status(400).json({
         error: 'Bad Request',
@@ -296,7 +296,7 @@ export function createAuthRouter(): Router {
 
     const config = getAuthConfig();
     const user = toAuthenticatedUser(userRecord);
-    const sessionToken = await createSession(user, config.sessionSecret);
+    const sessionToken = createSession(user, config.sessionSecret);
     res.cookie(SESSION_COOKIE_NAME, sessionToken, {
       httpOnly: true,
       sameSite: config.isProduction ? 'none' : 'lax',
@@ -308,7 +308,7 @@ export function createAuthRouter(): Router {
     res.status(200).json({ user });
   });
 
-  router.post('/login', async (req: Request, res: Response) => {
+  router.post('/login', (req: Request, res: Response) => {
     const { email, password } = (req.body ?? {}) as {
       email?: unknown;
       password?: unknown;
@@ -323,7 +323,7 @@ export function createAuthRouter(): Router {
       return;
     }
 
-    const result = await authenticateLocalUser(email, password);
+    const result = authenticateLocalUser(email, password);
     if ('error' in result) {
       res.status(result.statusCode).json({
         error: result.statusCode === 403 ? 'Forbidden' : 'Unauthorized',
@@ -335,7 +335,7 @@ export function createAuthRouter(): Router {
 
     const config = getAuthConfig();
     const user = toAuthenticatedUser(result.user);
-    const sessionToken = await createSession(user, config.sessionSecret);
+    const sessionToken = createSession(user, config.sessionSecret);
     res.cookie(SESSION_COOKIE_NAME, sessionToken, {
       httpOnly: true,
       sameSite: config.isProduction ? 'none' : 'lax',
@@ -347,7 +347,7 @@ export function createAuthRouter(): Router {
     res.status(200).json({ user });
   });
 
-  router.post('/forgot-password', async (req: Request, res: Response) => {
+  router.post('/forgot-password', (req: Request, res: Response) => {
     const { email } = (req.body ?? {}) as { email?: unknown };
     if (typeof email !== 'string' || !email.trim()) {
       res.status(400).json({
@@ -358,7 +358,7 @@ export function createAuthRouter(): Router {
       return;
     }
 
-    const resetToken = await createPasswordResetToken(email);
+    const resetToken = createPasswordResetToken(email);
     res.status(200).json({
       message:
         'If an account exists for this email, a password reset token has been generated.',
@@ -366,7 +366,7 @@ export function createAuthRouter(): Router {
     });
   });
 
-  router.post('/reset-password', async (req: Request, res: Response) => {
+  router.post('/reset-password', (req: Request, res: Response) => {
     const { token, password } = (req.body ?? {}) as {
       token?: unknown;
       password?: unknown;
@@ -390,7 +390,7 @@ export function createAuthRouter(): Router {
       return;
     }
 
-    const ok = await resetLocalUserPassword(token.trim(), password);
+    const ok = resetLocalUserPassword(token.trim(), password);
     if (!ok) {
       res.status(400).json({
         error: 'Bad Request',

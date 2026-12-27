@@ -150,8 +150,6 @@ export interface WhiteboardEngineAdapter {
   redo(): void;
   deleteSelected(): boolean;
   clearCanvas(): void;
-  resetSession(): void;
-  hasContent(): boolean;
   insertImage(dataUrl: string): Promise<boolean>;
   upsertOverlayDrawing(id: string, spec: InstrumentDrawingSpec): void;
   commitOverlayDrawing(id: string): void;
@@ -161,8 +159,6 @@ export interface WhiteboardEngineAdapter {
   subscribeHistory(listener: (state: WhiteboardHistoryState) => void): () => void;
   subscribeSelection(listener: (hasSelection: boolean) => void): () => void;
   exportAsPng(background: CanvasBackgroundType): string | null;
-  exportJson(): Record<string, unknown> | null;
-  loadJson(data: Record<string, unknown>): Promise<void>;
   executeAiActions(actions: WhiteboardAction[]): {
     executedCount: number;
     errors: string[];
@@ -172,10 +168,6 @@ export interface WhiteboardEngineAdapter {
     stepIndex: number,
     showAll: boolean,
     alignment?: LessonAlignment
-  ): { executedCount: number; errors: string[] };
-  renderAiAnswer(
-    question: string,
-    answer: string
   ): { executedCount: number; errors: string[] };
   setLessonAlignment(alignment: LessonAlignment): void;
 }
