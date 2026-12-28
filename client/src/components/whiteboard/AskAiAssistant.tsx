@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import type {
   AgentOrchestrationRequest,
   AgentOrchestrationResponse,
+  AskAiMode,
   SharedAIProviderId,
   TeachingLesson,
   WhiteboardAction,
@@ -29,6 +30,8 @@ export interface AskAiAssistantProps {
     errors: string[];
   };
   onSetLessonAlignment: (alignment: LessonAlignment) => void;
+  initialMessages?: ChatMessage[];
+  onPersistMessage?: (role: 'user' | 'assistant', content: string) => void;
 }
 
 export interface ChatMessage {
@@ -63,9 +66,13 @@ export function AskAiAssistant({
   onExecuteActions,
   onRenderLessonStep,
   onSetLessonAlignment,
+  initialMessages,
+  onPersistMessage,
 }: AskAiAssistantProps) {
   const [isOpen, setIsOpen] = useState(false);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [messages, setMessages] = useState<ChatMessage[]>(
+    () => initialMessages ?? []
+  );
   const [inputValue, setInputValue] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -76,6 +83,7 @@ export function AskAiAssistant({
   const [availableModels, setAvailableModels] = useState<SelectableModel[]>([]);
   const [modelsLoading, setModelsLoading] = useState(false);
   const [selectedModelKey, setSelectedModelKey] = useState<string>('');
+  const [selectedMode, setSelectedMode] = useState<AskAiMode>('geometry');
   const [speechSupported, setSpeechSupported] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [ttsSupported, setTtsSupported] = useState(false);
@@ -148,6 +156,14 @@ export function AskAiAssistant({
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (initialMessages !== undefined) {
+      setMessages(initialMessages);
+      setActiveLesson(null);
+      setError(null);
+    }
+  }, [initialMessages]);
 
   useEffect(() => {
     if (isOpen) {
@@ -375,6 +391,7 @@ export function AskAiAssistant({
     };
 
     setMessages((prev) => [...prev, userMessage]);
+    onPersistMessage?.('user', trimmed);
     if (!rawText) {
       setInputValue('');
     }
@@ -388,6 +405,7 @@ export function AskAiAssistant({
         instruction: trimmed,
         providerId: (selectedProvider as SharedAIProviderId) || 'gemini',
         ...(selectedModelId ? { modelId: selectedModelId } : {}),
+        mode: selectedMode,
         history: messages.slice(-10).map((m) => ({
           role: m.role,
           content: m.content,
@@ -468,6 +486,7 @@ export function AskAiAssistant({
         createdAt: Date.now(),
       };
       setMessages((prev) => [...prev, assistantMessage]);
+      onPersistMessage?.('assistant', chatContent);
     } catch (err) {
       setError(
         err instanceof Error
@@ -539,6 +558,34 @@ export function AskAiAssistant({
                   <CloseIcon className="h-4 w-4" />
                 </button>
               </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-1 rounded-lg bg-slate-100 p-1" role="tablist" aria-label="AI mode">
+              {(
+                [
+                  { id: 'geometry', label: 'Geometry' },
+                  { id: 'realistic_drawing', label: 'Realistic Drawing' },
+                  { id: 'learning', label: 'Learning' },
+                ] as const
+              ).map((item) => {
+                const active = selectedMode === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setSelectedMode(item.id)}
+                    className={`rounded-md px-2 py-1 text-[11px] font-medium transition ${
+                      active
+                        ? 'bg-slate-900 text-white shadow-sm'
+                        : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
             </div>
 
             <div className="flex items-center justify-between gap-2">
@@ -858,15 +905,17 @@ export function AskAiAssistant({
 
       {/* Floating trigger button */}
       {!isOpen && (
-        <button
-          type="button"
-          onClick={() => setIsOpen(true)}
-          aria-label="Open Ask AI assistant"
-          className="pointer-events-auto flex items-center gap-2 rounded-full border border-slate-200/90 bg-white/95 px-4 py-2.5 text-sm font-medium text-slate-800 shadow-lg backdrop-blur-md transition hover:border-slate-300 hover:bg-slate-50 active:scale-[0.98]"
-        >
-          <SparklesIcon className="h-4 w-4 text-slate-900" />
-          <span>Ask AI</span>
-        </button>
+        <div className="ask-ai-glow-wrap pointer-events-auto shadow-lg transition active:scale-[0.98]">
+          <button
+            type="button"
+            onClick={() => setIsOpen(true)}
+            aria-label="Open Ask AI assistant"
+            className="flex items-center gap-2 rounded-full bg-white/95 px-4 py-2.5 text-sm font-medium text-slate-800 backdrop-blur-md transition hover:bg-white focus-visible:outline-none"
+          >
+            <SparklesIcon className="h-4 w-4 text-slate-900" />
+            <span>Ask AI</span>
+          </button>
+        </div>
       )}
     </div>
   );

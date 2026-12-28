@@ -178,6 +178,55 @@ export interface FillShapeAction {
   };
 }
 
+export type GraphType =
+  | 'linear'
+  | 'quadratic'
+  | 'points'
+  | 'table'
+  | 'multi_equation';
+
+export type GraphSeriesKind = 'line' | 'curve' | 'points';
+
+export interface GraphPoint {
+  x: number;
+  y: number;
+  label?: string;
+}
+
+export interface GraphAxisConfig {
+  label: string;
+  min: number;
+  max: number;
+  step: number;
+}
+
+export interface GraphSeries {
+  id: string;
+  label: string;
+  kind: GraphSeriesKind;
+  equation?: string;
+  color: string;
+  points: GraphPoint[];
+  curvePoints?: GraphPoint[];
+}
+
+export interface GraphSpec {
+  id: string;
+  type: GraphType;
+  title: string;
+  equations: string[];
+  xAxis: GraphAxisConfig;
+  yAxis: GraphAxisConfig;
+  gridScale: number;
+  series: GraphSeries[];
+  tablePoints?: GraphPoint[];
+}
+
+export interface DrawGraphAction {
+  type: 'draw_graph';
+  params: GraphSpec;
+}
+
 /**
  * Strongly typed whiteboard actions proposed by the AI Agent Orchestrator.
  */
@@ -191,6 +240,7 @@ export type WhiteboardAction =
   | DrawFreehandAction
   | DrawPathAction
   | FillShapeAction
+  | DrawGraphAction
   | DrawImageAction
   | EraseAction
   | UndoAction
@@ -239,4 +289,5 @@ export interface AgentOrchestrationResponse {
   proposedActions: WhiteboardAction[];
   validationErrors: string[];
   lesson?: TeachingLesson;
+  graph?: GraphSpec;
 }

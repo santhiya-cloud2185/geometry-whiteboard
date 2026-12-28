@@ -106,6 +106,60 @@ export const whiteboardToolZodSchemas = {
     opacity: z.number().finite().min(0).max(1).optional(),
   }),
 
+  draw_graph: z.object({
+    id: z.string().min(1),
+    type: z.enum(['linear', 'quadratic', 'points', 'table', 'multi_equation']),
+    title: z.string(),
+    equations: z.array(z.string()),
+    xAxis: z.object({
+      label: z.string(),
+      min: z.number().finite(),
+      max: z.number().finite(),
+      step: z.number().finite().positive(),
+    }),
+    yAxis: z.object({
+      label: z.string(),
+      min: z.number().finite(),
+      max: z.number().finite(),
+      step: z.number().finite().positive(),
+    }),
+    gridScale: z.number().finite().positive(),
+    series: z.array(
+      z.object({
+        id: z.string(),
+        label: z.string(),
+        kind: z.enum(['line', 'curve', 'points']),
+        equation: z.string().optional(),
+        color: z.string(),
+        points: z.array(
+          z.object({
+            x: z.number().finite(),
+            y: z.number().finite(),
+            label: z.string().optional(),
+          })
+        ),
+        curvePoints: z
+          .array(
+            z.object({
+              x: z.number().finite(),
+              y: z.number().finite(),
+              label: z.string().optional(),
+            })
+          )
+          .optional(),
+      })
+    ),
+    tablePoints: z
+      .array(
+        z.object({
+          x: z.number().finite(),
+          y: z.number().finite(),
+          label: z.string().optional(),
+        })
+      )
+      .optional(),
+  }),
+
   draw_image: z.object({
     src: z.string().min(1),
     x: z.number().finite().optional(),

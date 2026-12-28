@@ -3,6 +3,7 @@ import {
   renderFreehandAction,
   renderPathAction,
 } from './illustrationRenderer';
+import { buildGraphGroup } from './graphRenderer';
 import {
   Canvas,
   Circle,
@@ -883,6 +884,31 @@ export class FabricWhiteboardEngine implements WhiteboardEngineAdapter {
             this.clearCanvas();
             executedCount++;
             needsCommit = false;
+            break;
+          }
+
+          case 'draw_graph': {
+            const spec = action.params;
+            if (!spec || !spec.id || !Array.isArray(spec.series)) {
+              errors.push('draw_graph: invalid graph specification.');
+              break;
+            }
+            const existing = this.fabricCanvas
+              .getObjects()
+              .find(
+                (obj) =>
+                  (obj as FabricObject & { graphId?: string }).graphId === spec.id
+              );
+            if (existing) {
+              // Prevent duplicate graph when the student repeats the same request.
+              executedCount++;
+              break;
+            }
+            const graphGroup = buildGraphGroup(spec, this.width, this.height);
+            graphGroup.set({ selectable, evented });
+            this.fabricCanvas.add(graphGroup);
+            executedCount++;
+            needsCommit = true;
             break;
           }
 

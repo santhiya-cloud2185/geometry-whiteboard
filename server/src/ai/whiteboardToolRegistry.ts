@@ -2,6 +2,7 @@ import type {
   ClearCanvasAction,
   DrawCircleAction,
   DrawFreehandAction,
+  DrawGraphAction,
   DrawImageAction,
   DrawLineAction,
   DrawPathAction,
@@ -639,12 +640,66 @@ const drawImageTool: WhiteboardToolDefinition<DrawImageAction> = {
   },
 };
 
+const drawGraphTool: WhiteboardToolDefinition<DrawGraphAction> = {
+  name: 'draw_graph',
+  description: 'Draw a structured mathematical graph (axes, grid, equations, and plotted points) on the whiteboard.',
+  parameters: {
+    type: 'OBJECT',
+    properties: {
+      id: { type: 'STRING', description: 'Deterministic graph identifier for deduplication.' },
+      type: { type: 'STRING', description: 'Graph type: linear, quadratic, points, table, or multi_equation.' },
+      title: { type: 'STRING', description: 'Graph title.' },
+    },
+    required: ['id', 'type', 'title'],
+  },
+  validate(params, index) {
+    const validTypes = new Set(['linear', 'quadratic', 'points', 'table', 'multi_equation']);
+    if (
+      typeof params.id !== 'string' ||
+      !params.id.trim() ||
+      typeof params.type !== 'string' ||
+      !validTypes.has(params.type) ||
+      typeof params.title !== 'string' ||
+      !Array.isArray(params.series) ||
+      !isPlainObject(params.xAxis) ||
+      !isPlainObject(params.yAxis) ||
+      !isFiniteNumber(params.gridScale) ||
+      params.gridScale <= 0
+    ) {
+      return { error: `Action[${index}] (draw_graph) requires a valid GraphSpec.` };
+    }
+    const xAxis = params.xAxis;
+    const yAxis = params.yAxis;
+    if (
+      !isFiniteNumber(xAxis.min) ||
+      !isFiniteNumber(xAxis.max) ||
+      !isFiniteNumber(xAxis.step) ||
+      xAxis.max <= xAxis.min ||
+      xAxis.step <= 0 ||
+      !isFiniteNumber(yAxis.min) ||
+      !isFiniteNumber(yAxis.max) ||
+      !isFiniteNumber(yAxis.step) ||
+      yAxis.max <= yAxis.min ||
+      yAxis.step <= 0
+    ) {
+      return { error: `Action[${index}] (draw_graph) has invalid axis configuration.` };
+    }
+    return {
+      action: {
+        type: 'draw_graph',
+        params: params as unknown as DrawGraphAction['params'],
+      },
+    };
+  },
+};
+
 export const defaultWhiteboardToolRegistry = new WhiteboardToolRegistry([
   drawCircleTool,
   drawRectangleTool,
   drawTriangleTool,
   drawLineTool,
   drawPolygonTool,
+  drawGraphTool,
   drawImageTool,
   drawTextTool,
   drawFreehandTool,

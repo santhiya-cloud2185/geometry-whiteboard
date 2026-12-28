@@ -41,6 +41,7 @@ import {
   validateShapeMatchesAction,
 } from './geometryUtils';
 import { buildIllustrationActions } from './illustrationBuilder';
+import { solveMathGraph } from './mathGraphSolver';
 
 const EDIT_ACTION_TYPES: ReadonlySet<WhiteboardAction['type']> = new Set([
   'erase',
@@ -268,6 +269,40 @@ export class AgentOrchestrator {
         proposedActions: [],
         validationErrors: [],
       };
+    }
+
+    // Deterministic math graph solver: runs before LLM when not an explicit canvas edit or realistic drawing.
+    if (!isExplicitCanvasEdit && request.mode !== 'realistic_drawing') {
+      const graphResult = solveMathGraph(instruction);
+      if (graphResult.status === 'clarify') {
+        return {
+          intent: 'EXPLAIN',
+          responseText: graphResult.message,
+          proposedActions: [],
+          validationErrors: [],
+        };
+      }
+      if (graphResult.status === 'solved') {
+        const validation = this.toolRegistry.validateAction(
+          { type: 'draw_graph', params: graphResult.graph },
+          0
+        );
+        if (validation.error || !validation.action) {
+          return {
+            intent: 'EXPLAIN',
+            responseText: 'I could not validate the calculated graph data. Please check your equation and try again.',
+            proposedActions: [],
+            validationErrors: validation.error ? [validation.error] : ['Invalid graph specification.'],
+          };
+        }
+        return {
+          intent: 'DRAW',
+          responseText: graphResult.explanation,
+          proposedActions: [validation.action],
+          validationErrors: [],
+          graph: graphResult.graph,
+        };
+      }
     }
 
     let mcpAvailable = false;

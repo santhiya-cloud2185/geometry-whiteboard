@@ -267,9 +267,13 @@ export function WhiteboardWorkspace() {
 
   const handleExecuteAiActions = useCallback(
     (actions: WhiteboardAction[]) => {
+      if (actions.some((a) => a.type === 'draw_graph') && background !== 'graph') {
+        setBackground('graph');
+        engine.setBackground('graph');
+      }
       return engine.executeAiActions(actions);
     },
-    [engine]
+    [background, engine]
   );
 
   const handleRenderLessonStep = useCallback(
