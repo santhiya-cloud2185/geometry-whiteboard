@@ -24,7 +24,7 @@ const STYLE_PROMPT_PREFIX: Record<ImageDrawingStyle, string> = {
 
 export function buildStyledImagePrompt(prompt: string, style: ImageDrawingStyle = 'realistic'): string {
   const prefix = STYLE_PROMPT_PREFIX[style] ?? STYLE_PROMPT_PREFIX.realistic;
-  return `${prefix}. Subject: ${prompt.trim()}. Clean white background suitable for a whiteboard.`;
+  return `${prefix}. Subject: ${prompt.trim()}. Clean white background suitable for a whiteboard. Do not include any pencil, pen, drawing tools, icons, watermarks, or UI overlays in the image.`;
 }
 
 async function loadGoogleGenAI() {

@@ -220,10 +220,13 @@ export interface AgentConversationMessage {
 /**
  * Request payload for the AI agent interpretation endpoint.
  */
+export type AskAiMode = 'geometry' | 'realistic_drawing' | 'learning';
+
 export interface AgentOrchestrationRequest {
   instruction: string;
   providerId?: SharedAIProviderId;
   modelId?: string;
+  mode?: AskAiMode;
   history?: AgentConversationMessage[];
 }
 

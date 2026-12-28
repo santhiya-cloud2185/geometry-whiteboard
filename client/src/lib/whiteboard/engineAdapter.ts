@@ -433,6 +433,154 @@ export class FabricWhiteboardEngine implements WhiteboardEngineAdapter {
     this.commitHistorySnapshot();
   }
 
+  private placeNonOverlappingObjects(newObjects: FabricObject[]): void {
+    if (!this.fabricCanvas || newObjects.length === 0) return;
+    const existing = this.fabricCanvas.getObjects();
+    if (existing.length === 0) return;
+
+    const padding = 24;
+    const existingBoxes = existing.map((obj) => {
+      const r = obj.getBoundingRect();
+      return {
+        left: r.left - padding,
+        top: r.top - padding,
+        right: r.left + r.width + padding,
+        bottom: r.top + r.height + padding,
+      };
+    });
+
+    const rects = newObjects.map((o) => o.getBoundingRect());
+    const minLeft = Math.min(...rects.map((r) => r.left));
+    const minTop = Math.min(...rects.map((r) => r.top));
+    const maxRight = Math.max(...rects.map((r) => r.left + r.width));
+    const maxBottom = Math.max(...rects.map((r) => r.top + r.height));
+    const groupW = maxRight - minLeft;
+    const groupH = maxBottom - minTop;
+
+    const collides = (dx: number, dy: number) => {
+      const l = minLeft + dx;
+      const t = minTop + dy;
+      const r = l + groupW;
+      const b = t + groupH;
+      if (l < padding || t < padding || r > this.width - padding || b > this.height - padding) {
+        return true;
+      }
+      return existingBoxes.some(
+        (box) => l < box.right && r > box.left && t < box.bottom && b > box.top
+      );
+    };
+
+    if (!collides(0, 0)) return;
+
+    const step = 40;
+    let bestDx = 0;
+    let bestDy = 0;
+    let bestDist = Infinity;
+
+    for (let y = padding; y <= Math.max(padding, this.height - groupH - padding); y += step) {
+      for (let x = padding; x <= Math.max(padding, this.width - groupW - padding); x += step) {
+        const dx = x - minLeft;
+        const dy = y - minTop;
+        if (!collides(dx, dy)) {
+          const dist = dx * dx + dy * dy;
+          if (dist < bestDist) {
+            bestDist = dist;
+            bestDx = dx;
+            bestDy = dy;
+          }
+        }
+      }
+    }
+
+    if (bestDist < Infinity) {
+      for (const obj of newObjects) {
+        obj.set({
+          left: (obj.left ?? 0) + bestDx,
+          top: (obj.top ?? 0) + bestDy,
+        });
+        obj.setCoords();
+      }
+    }
+  }
+
+  exportJson(): Record<string, unknown> {
+    if (!this.fabricCanvas) return {};
+    return this.fabricCanvas.toJSON() as Record<string, unknown>;
+  }
+
+  async loadJson(json: Record<string, unknown>): Promise<void> {
+    if (!this.fabricCanvas) return;
+    await this.fabricCanvas.loadFromJSON(json);
+    this.fabricCanvas.requestRenderAll();
+    this.commitHistorySnapshot();
+  }
+
+  resetSession(): void {
+    this.clearCanvas();
+  }
+
+  hasContent(): boolean {
+    return (this.fabricCanvas?.getObjects().length ?? 0) > 0;
+  }
+
+  renderAiAnswer(answerText: string, questionText?: string): { rendered: boolean; error?: string } {
+    if (!this.fabricCanvas) {
+      return { rendered: false, error: 'Canvas is not initialized.' };
+    }
+    const trimmed = answerText.trim();
+    if (!trimmed) {
+      return { rendered: false, error: 'Answer text is empty.' };
+    }
+
+    const blocks = parseAiAnswerBlocks(questionText ?? '', trimmed);
+    const items: FabricObject[] = [];
+    let currentY = 40;
+    const maxWidth = Math.min(520, Math.max(280, this.width - 80));
+
+    for (const block of blocks) {
+      const styleToken =
+        block.kind === 'question'
+          ? TEACHING_TYPOGRAPHY.question
+          : block.kind === 'heading'
+            ? TEACHING_TYPOGRAPHY.h2
+            : block.kind === 'step'
+              ? TEACHING_TYPOGRAPHY.step
+              : block.kind === 'bullet'
+                ? TEACHING_TYPOGRAPHY.bullet
+                : TEACHING_TYPOGRAPHY.paragraph;
+
+      const box = new Textbox(block.text, {
+        left: 40,
+        top: currentY,
+        width: maxWidth,
+        fontFamily: styleToken.fontFamily,
+        fontSize: styleToken.fontSize,
+        fontWeight: styleToken.fontWeight,
+        fill: styleToken.fill,
+        lineHeight: styleToken.lineHeight,
+        editable: true,
+        selectable: true,
+      });
+      items.push(box);
+      currentY += (box.height ?? 24) + styleToken.gapAfter;
+    }
+
+    if (items.length === 0) {
+      return { rendered: false, error: 'No renderable blocks.' };
+    }
+
+    const group = new Group(items, {
+      selectable: this.activeTool === 'select',
+      evented: this.activeTool === 'select' || this.activeTool === 'eraser',
+    });
+    group.setCoords();
+    this.placeNonOverlappingObjects([group]);
+    this.fabricCanvas.add(group);
+    this.fabricCanvas.requestRenderAll();
+    this.commitHistorySnapshot();
+    return { rendered: true };
+  }
+
   executeAiActions(actions: WhiteboardAction[]): {
     executedCount: number;
     errors: string[];
@@ -478,7 +626,7 @@ export class FabricWhiteboardEngine implements WhiteboardEngineAdapter {
               selectable,
               evented,
             });
-            this.fabricCanvas.add(circle);
+            const created: FabricObject[] = [circle];
             if (label) {
               const text = new IText(label, {
                 left: x,
@@ -489,8 +637,10 @@ export class FabricWhiteboardEngine implements WhiteboardEngineAdapter {
                 selectable,
                 evented,
               });
-              this.fabricCanvas.add(text);
+              created.push(text);
             }
+            this.placeNonOverlappingObjects(created);
+            created.forEach((obj) => this.fabricCanvas?.add(obj));
             executedCount++;
             needsCommit = true;
             break;
@@ -634,7 +784,7 @@ export class FabricWhiteboardEngine implements WhiteboardEngineAdapter {
                 evented,
               }
             );
-            this.fabricCanvas.add(polygon);
+            const created: FabricObject[] = [polygon];
             const firstPoint = points[0];
             if (label && firstPoint) {
               const text = new IText(label, {
@@ -646,8 +796,10 @@ export class FabricWhiteboardEngine implements WhiteboardEngineAdapter {
                 selectable,
                 evented,
               });
-              this.fabricCanvas.add(text);
+              created.push(text);
             }
+            this.placeNonOverlappingObjects(created);
+            created.forEach((obj) => this.fabricCanvas?.add(obj));
             executedCount++;
             needsCommit = true;
             break;
@@ -676,7 +828,20 @@ export class FabricWhiteboardEngine implements WhiteboardEngineAdapter {
           }
 
           case 'erase': {
-            const { x, y, radius } = action.params;
+            const { targetId, x, y, radius } = action.params;
+            if (targetId === '__last__' || (x === undefined && y === undefined)) {
+              const objects = this.fabricCanvas.getObjects();
+              const target = objects[objects.length - 1];
+              if (!target) {
+                errors.push('erase: no object found on the whiteboard to remove.');
+                break;
+              }
+              this.fabricCanvas.remove(target);
+              this.fabricCanvas.discardActiveObject();
+              executedCount++;
+              needsCommit = true;
+              break;
+            }
             if (x !== undefined && y !== undefined) {
               const eraserRadius =
                 radius !== undefined && radius > 0
@@ -1231,6 +1396,8 @@ export class FabricWhiteboardEngine implements WhiteboardEngineAdapter {
       evented: this.activeTool === 'select' || this.activeTool === 'eraser',
     });
 
+    img.setCoords();
+    this.placeNonOverlappingObjects([img]);
     this.fabricCanvas.add(img);
     if (this.activeTool === 'select') {
       this.fabricCanvas.setActiveObject(img);
