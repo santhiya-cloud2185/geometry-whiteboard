@@ -108,7 +108,17 @@ export const whiteboardToolZodSchemas = {
 
   draw_graph: z.object({
     id: z.string().min(1),
-    type: z.enum(['linear', 'quadratic', 'points', 'table', 'multi_equation']),
+    type: z.enum([
+      'linear',
+      'quadratic',
+      'points',
+      'table',
+      'line_graph',
+      'multi_equation',
+      'bar',
+      'pie',
+      'inequality',
+    ]),
     title: z.string(),
     equations: z.array(z.string()),
     xAxis: z.object({
@@ -128,7 +138,7 @@ export const whiteboardToolZodSchemas = {
       z.object({
         id: z.string(),
         label: z.string(),
-        kind: z.enum(['line', 'curve', 'points']),
+        kind: z.enum(['line', 'curve', 'points', 'bar', 'pie', 'inequality']),
         equation: z.string().optional(),
         color: z.string(),
         points: z.array(
@@ -150,6 +160,43 @@ export const whiteboardToolZodSchemas = {
       })
     ),
     tablePoints: z
+      .array(
+        z.object({
+          x: z.number().finite(),
+          y: z.number().finite(),
+          label: z.string().optional(),
+        })
+      )
+      .optional(),
+    bars: z
+      .array(
+        z.object({
+          label: z.string(),
+          value: z.number().finite(),
+          color: z.string().optional(),
+        })
+      )
+      .optional(),
+    slices: z
+      .array(
+        z.object({
+          label: z.string(),
+          value: z.number().finite().nonnegative(),
+          percentage: z.number().finite().min(0).max(100),
+          angleDeg: z.number().finite().min(0).max(360),
+          color: z.string().optional(),
+        })
+      )
+      .optional(),
+    inequality: z
+      .object({
+        operator: z.enum(['<', '<=', '>', '>=']),
+        slope: z.number().finite(),
+        intercept: z.number().finite(),
+        dashed: z.boolean(),
+      })
+      .optional(),
+    intersections: z
       .array(
         z.object({
           x: z.number().finite(),

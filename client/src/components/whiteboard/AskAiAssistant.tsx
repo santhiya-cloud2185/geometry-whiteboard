@@ -16,6 +16,7 @@ const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
 
 export interface AskAiAssistantProps {
+  sessionId?: string;
   onExecuteActions: (actions: WhiteboardAction[]) => {
     executedCount: number;
     errors: string[];
@@ -29,9 +30,17 @@ export interface AskAiAssistantProps {
     executedCount: number;
     errors: string[];
   };
+  onRenderAnswer?: (
+    question: string,
+    answer: string
+  ) => {
+    rendered: boolean;
+    error?: string;
+  };
   onSetLessonAlignment: (alignment: LessonAlignment) => void;
   initialMessages?: ChatMessage[];
   onPersistMessage?: (role: 'user' | 'assistant', content: string) => void;
+  onContentChange?: (hasContent: boolean) => void;
 }
 
 export interface ChatMessage {
@@ -63,11 +72,14 @@ const SUGGESTED_PROMPTS = [
 ];
 
 export function AskAiAssistant({
+  sessionId,
   onExecuteActions,
   onRenderLessonStep,
+  onRenderAnswer,
   onSetLessonAlignment,
   initialMessages,
   onPersistMessage,
+  onContentChange,
 }: AskAiAssistantProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>(
@@ -88,6 +100,14 @@ export function AskAiAssistant({
   const [isListening, setIsListening] = useState(false);
   const [ttsSupported, setTtsSupported] = useState(false);
   const [speakingMessageId, setSpeakingMessageId] = useState<string | null>(null);
+  const [voiceLang, setVoiceLang] = useState<'en-IN' | 'ta-IN'>('en-IN');
+  const [panelOffset, setPanelOffset] = useState({ x: 0, y: 0 });
+  const dragStateRef = useRef<{
+    startX: number;
+    startY: number;
+    originX: number;
+    originY: number;
+  } | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -156,6 +176,33 @@ export function AskAiAssistant({
       cancelled = true;
     };
   }, []);
+
+  const prevSessionIdRef = useRef<string | undefined>(sessionId);
+
+  useEffect(() => {
+    if (sessionId !== prevSessionIdRef.current) {
+      prevSessionIdRef.current = sessionId;
+      if (recognitionRef.current) {
+        voiceCancelledRef.current = true;
+        recognitionRef.current.onresult = null;
+        recognitionRef.current.abort();
+        recognitionRef.current = null;
+      }
+      setIsListening(false);
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+      setSpeakingMessageId(null);
+      setInputValue('');
+      setActiveLesson(null);
+      setError(null);
+      setMessages(initialMessages ?? []);
+    }
+  }, [sessionId, initialMessages]);
+
+  useEffect(() => {
+    onContentChange?.(messages.length > 0 || activeLesson !== null);
+  }, [activeLesson, messages.length, onContentChange]);
 
   useEffect(() => {
     if (initialMessages !== undefined) {
@@ -249,7 +296,7 @@ export function AskAiAssistant({
     }
 
     const utterance = new window.SpeechSynthesisUtterance(cleanText);
-    utterance.lang = navigator.language || 'en-US';
+    utterance.lang = voiceLang;
     utterance.onend = () => {
       setSpeakingMessageId((current) => (current === message.id ? null : current));
     };
@@ -308,7 +355,7 @@ export function AskAiAssistant({
       const recognition = new SpeechRecognitionCtor();
       recognition.continuous = false;
       recognition.interimResults = true;
-      recognition.lang = navigator.language || 'en-US';
+      recognition.lang = voiceLang;
 
       recognition.onstart = () => {
         setIsListening(true);
@@ -406,6 +453,7 @@ export function AskAiAssistant({
         providerId: (selectedProvider as SharedAIProviderId) || 'gemini',
         ...(selectedModelId ? { modelId: selectedModelId } : {}),
         mode: selectedMode,
+        language: voiceLang,
         history: messages.slice(-10).map((m) => ({
           role: m.role,
           content: m.content,
@@ -472,6 +520,17 @@ export function AskAiAssistant({
         setActiveLesson(null);
         const result = onExecuteActions(data.proposedActions);
         executionErrors = result.errors;
+      } else if (
+        data.intent === 'EXPLAIN' &&
+        data.responseText &&
+        !data.graph &&
+        data.proposedActions.length === 0
+      ) {
+        setActiveLesson(null);
+        const result = onRenderAnswer?.(trimmed, data.responseText);
+        if (result && !result.rendered && result.error) {
+          executionErrors = [result.error];
+        }
       }
 
       const allErrors = [...validationErrors, ...executionErrors];
@@ -510,12 +569,45 @@ export function AskAiAssistant({
       {isOpen && (
         <section
           aria-label="Ask AI assistant"
+          style={
+            panelOffset.x !== 0 || panelOffset.y !== 0
+              ? { transform: `translate(${panelOffset.x}px, ${panelOffset.y}px)` }
+              : undefined
+          }
           className="pointer-events-auto flex max-h-[min(calc(100dvh-6.5rem),500px)] w-[min(calc(100vw-2rem),380px)] flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-2xl backdrop-blur-md"
         >
           {/* Header */}
           <header className="flex flex-col gap-2 border-b border-slate-200/80 px-4 py-3">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
+              <div
+                className="flex flex-1 cursor-move items-center gap-2.5 select-none"
+                title="Drag to move Ask AI panel"
+                onPointerDown={(e) => {
+                  dragStateRef.current = {
+                    startX: e.clientX,
+                    startY: e.clientY,
+                    originX: panelOffset.x,
+                    originY: panelOffset.y,
+                  };
+                  const handleMove = (moveEvent: PointerEvent) => {
+                    const ds = dragStateRef.current;
+                    if (!ds) return;
+                    const dx = moveEvent.clientX - ds.startX;
+                    const dy = moveEvent.clientY - ds.startY;
+                    setPanelOffset({
+                      x: Math.max(-window.innerWidth + 420, Math.min(20, ds.originX + dx)),
+                      y: Math.max(-window.innerHeight + 180, Math.min(20, ds.originY + dy)),
+                    });
+                  };
+                  const handleUp = () => {
+                    dragStateRef.current = null;
+                    window.removeEventListener('pointermove', handleMove);
+                    window.removeEventListener('pointerup', handleUp);
+                  };
+                  window.addEventListener('pointermove', handleMove);
+                  window.addEventListener('pointerup', handleUp);
+                }}
+              >
                 <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-900 text-white">
                   <SparklesIcon className="h-4 w-4" />
                 </span>
@@ -819,7 +911,7 @@ export function AskAiAssistant({
             >
               <div className="flex items-center gap-2 font-medium">
                 <span className="h-2 w-2 animate-pulse rounded-full bg-rose-500" />
-                <span>Listening... speak your question</span>
+                <span>Listening ({voiceLang === 'ta-IN' ? 'Tamil' : 'English'})...</span>
               </div>
               <div className="flex items-center gap-1.5">
                 <button
@@ -846,8 +938,19 @@ export function AskAiAssistant({
               event.preventDefault();
               sendMessage();
             }}
-            className="flex items-end gap-2 border-t border-slate-200/80 bg-white px-3 py-2.5"
+            className="flex items-end gap-1.5 border-t border-slate-200/80 bg-white px-3 py-2.5"
           >
+            <select
+              aria-label="Language"
+              value={voiceLang}
+              onChange={(event) => setVoiceLang(event.target.value as 'en-IN' | 'ta-IN')}
+              disabled={isListening || isLoading}
+              className="h-9 shrink-0 rounded-lg border border-slate-200 bg-slate-50 px-1.5 text-[11px] font-medium text-slate-700 focus:border-slate-400 focus:outline-none disabled:opacity-60"
+              title="Voice & response language (English / Tamil)"
+            >
+              <option value="en-IN">EN</option>
+              <option value="ta-IN">TA</option>
+            </select>
             <textarea
               ref={inputRef}
               rows={1}

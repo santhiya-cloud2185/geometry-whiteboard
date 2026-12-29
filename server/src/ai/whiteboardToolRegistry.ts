@@ -653,7 +653,17 @@ const drawGraphTool: WhiteboardToolDefinition<DrawGraphAction> = {
     required: ['id', 'type', 'title'],
   },
   validate(params, index) {
-    const validTypes = new Set(['linear', 'quadratic', 'points', 'table', 'multi_equation']);
+    const validTypes = new Set([
+      'linear',
+      'quadratic',
+      'points',
+      'table',
+      'line_graph',
+      'multi_equation',
+      'bar',
+      'pie',
+      'inequality',
+    ]);
     if (
       typeof params.id !== 'string' ||
       !params.id.trim() ||

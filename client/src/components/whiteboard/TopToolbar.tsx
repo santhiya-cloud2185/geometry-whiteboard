@@ -49,13 +49,21 @@ export function TopToolbar({
         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-xs">
           <AcademyLogoIcon className="h-5 w-5" />
         </div>
-        <input
-          type="text"
-          value={whiteboardTitle}
-          onChange={(e) => onTitleChange(e.target.value)}
-          aria-label="Whiteboard title"
-          className="w-28 truncate rounded-lg border border-transparent bg-transparent px-1.5 py-1 text-base font-semibold tracking-tight text-slate-900 transition hover:border-slate-200 focus:border-indigo-300 focus:bg-white focus:outline-none sm:w-36"
-        />
+        <div className="inline-grid min-w-0 max-w-36 items-center sm:max-w-52">
+          <span
+            aria-hidden="true"
+            className="invisible col-start-1 row-start-1 overflow-hidden whitespace-pre border border-transparent px-1.5 py-1 text-base font-semibold tracking-tight"
+          >
+            {whiteboardTitle || ' '}
+          </span>
+          <input
+            type="text"
+            value={whiteboardTitle}
+            onChange={(e) => onTitleChange(e.target.value)}
+            aria-label="Whiteboard title"
+            className="col-start-1 row-start-1 w-full min-w-0 truncate rounded-lg border border-transparent bg-transparent px-1.5 py-1 text-base font-semibold tracking-tight text-slate-900 transition hover:border-slate-200 focus:border-indigo-300 focus:bg-white focus:outline-none"
+          />
+        </div>
         <button
           type="button"
           onClick={onNewWhiteboard}

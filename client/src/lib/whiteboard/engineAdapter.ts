@@ -3,7 +3,7 @@ import {
   renderFreehandAction,
   renderPathAction,
 } from './illustrationRenderer';
-import { buildGraphGroup } from './graphRenderer';
+import { buildGraphStages, type TaggedGraphObject } from './graphRenderer';
 import {
   Canvas,
   Circle,
@@ -238,6 +238,8 @@ export class FabricWhiteboardEngine implements WhiteboardEngineAdapter {
   private activeLessonGroup: Group | null = null;
   private activeLessonAlignment: LessonAlignment = 'left';
   private windowPointerListenersAttached = false;
+  private graphAnimationTimers: number[] = [];
+  private activeRulerGuides: TaggedGraphObject[] = [];
 
   private readonly liveOverlayObjects = new Map<string, FabricObject>();
 
@@ -290,7 +292,7 @@ export class FabricWhiteboardEngine implements WhiteboardEngineAdapter {
     this.attachCanvasListeners(canvas);
     this.syncToolMode();
 
-    this.history = [JSON.stringify(canvas.toJSON())];
+    this.history = [JSON.stringify(canvas.toObject(['graphId', 'graphRole']))];
     this.historyIndex = 0;
     this.notifyHistoryListeners();
     this.notifySelectionListeners();
@@ -299,6 +301,7 @@ export class FabricWhiteboardEngine implements WhiteboardEngineAdapter {
   dispose(): void {
     this.detachWindowPointerListeners();
     this.cancelActiveInteraction();
+    this.cancelGraphAnimation();
     this.liveOverlayObjects.clear();
     this.restoreAbortController?.abort();
     this.restoreAbortController = null;
@@ -421,6 +424,7 @@ export class FabricWhiteboardEngine implements WhiteboardEngineAdapter {
     }
 
     this.cancelActiveInteraction();
+    this.cancelGraphAnimation();
     this.liveOverlayObjects.clear();
     this.fabricCanvas.discardActiveObject();
 
@@ -506,7 +510,21 @@ export class FabricWhiteboardEngine implements WhiteboardEngineAdapter {
 
   exportJson(): Record<string, unknown> {
     if (!this.fabricCanvas) return {};
-    return this.fabricCanvas.toJSON() as Record<string, unknown>;
+    return this.fabricCanvas.toObject(['graphId', 'graphRole']) as Record<string, unknown>;
+  }
+
+  cancelGraphAnimation(): void {
+    for (const timer of this.graphAnimationTimers) {
+      window.clearTimeout(timer);
+    }
+    this.graphAnimationTimers = [];
+    if (this.fabricCanvas && this.activeRulerGuides.length > 0) {
+      for (const guide of this.activeRulerGuides) {
+        this.fabricCanvas.remove(guide);
+      }
+      this.activeRulerGuides = [];
+      this.fabricCanvas.requestRenderAll();
+    }
   }
 
   async loadJson(json: Record<string, unknown>): Promise<void> {
@@ -897,18 +915,80 @@ export class FabricWhiteboardEngine implements WhiteboardEngineAdapter {
               .getObjects()
               .find(
                 (obj) =>
-                  (obj as FabricObject & { graphId?: string }).graphId === spec.id
+                  (obj as TaggedGraphObject).graphId === spec.id
               );
             if (existing) {
               // Prevent duplicate graph when the student repeats the same request.
               executedCount++;
               break;
             }
-            const graphGroup = buildGraphGroup(spec, this.width, this.height);
-            graphGroup.set({ selectable, evented });
-            this.fabricCanvas.add(graphGroup);
+
+            this.cancelGraphAnimation();
+            const canvas = this.fabricCanvas;
+            const stages = buildGraphStages(spec, this.width, this.height);
+
+            const applyInteractivity = (obj: TaggedGraphObject) => {
+              const canSelect = this.activeTool === 'select';
+              const canEvent = this.activeTool === 'select' || this.activeTool === 'eraser';
+              obj.set({ selectable: canSelect, evented: canEvent });
+            };
+
+            // Stage 1: temporary ruler guide + axes/arrowheads/ticks/scale numbers
+            this.activeRulerGuides = [...stages.rulerGuides];
+            for (const guide of this.activeRulerGuides) {
+              guide.set({ selectable: false, evented: false });
+              canvas.add(guide);
+            }
+            for (const axisObj of stages.stage1Axes) {
+              applyInteractivity(axisObj);
+              canvas.add(axisObj);
+            }
+            canvas.requestRenderAll();
+
+            // Stage 2: remove temporary ruler guide, plot points/lines/curves/bars progressively
+            let elapsed = 420;
+            const clearRulerTimer = window.setTimeout(() => {
+              if (!this.fabricCanvas) return;
+              for (const guide of this.activeRulerGuides) {
+                this.fabricCanvas.remove(guide);
+              }
+              this.activeRulerGuides = [];
+              this.fabricCanvas.requestRenderAll();
+            }, elapsed);
+            this.graphAnimationTimers.push(clearRulerTimer);
+
+            const plotDelay = Math.max(
+              35,
+              Math.min(110, Math.round(900 / Math.max(stages.stage2Plots.length, 1)))
+            );
+            for (const plotObj of stages.stage2Plots) {
+              elapsed += plotDelay;
+              const t = window.setTimeout(() => {
+                if (!this.fabricCanvas) return;
+                applyInteractivity(plotObj);
+                this.fabricCanvas.add(plotObj);
+                this.fabricCanvas.requestRenderAll();
+              }, elapsed);
+              this.graphAnimationTimers.push(t);
+            }
+
+            // Stage 3: title, axis labels, coordinate labels & wrapped legend
+            elapsed += 180;
+            const labelsTimer = window.setTimeout(() => {
+              if (!this.fabricCanvas) return;
+              for (const labelObj of stages.stage3Labels) {
+                applyInteractivity(labelObj);
+                this.fabricCanvas.add(labelObj);
+              }
+              this.graphAnimationTimers = [];
+              this.fabricCanvas.requestRenderAll();
+              this.commitHistorySnapshot();
+            }, elapsed);
+            this.graphAnimationTimers.push(labelsTimer);
+
             executedCount++;
-            needsCommit = true;
+            // History snapshot is committed once Stage 3 finishes so Undo removes the full graph cleanly.
+            needsCommit = false;
             break;
           }
 
@@ -1984,7 +2064,7 @@ export class FabricWhiteboardEngine implements WhiteboardEngineAdapter {
       return;
     }
 
-    const snapshot = JSON.stringify(this.fabricCanvas.toJSON());
+    const snapshot = JSON.stringify(this.fabricCanvas.toObject(['graphId', 'graphRole']));
     if (this.history[this.historyIndex] === snapshot) {
       return;
     }

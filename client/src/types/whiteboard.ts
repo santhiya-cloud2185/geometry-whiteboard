@@ -164,6 +164,7 @@ export interface WhiteboardEngineAdapter {
   resetSession(): void;
   hasContent(): boolean;
   renderAiAnswer(text: string, question?: string): { rendered: boolean; error?: string };
+  cancelGraphAnimation(): void;
   executeAiActions(actions: WhiteboardAction[]): {
     executedCount: number;
     errors: string[];

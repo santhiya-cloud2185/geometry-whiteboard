@@ -418,23 +418,48 @@ export function WhiteboardWorkspace() {
   const [isMyWorkOpen, setIsMyWorkOpen] = useState(false);
   const [isNewDialogOpen, setIsNewDialogOpen] = useState(false);
   const [loadedMessages, setLoadedMessages] = useState<ChatMessage[] | undefined>(undefined);
+  const [sessionId, setSessionId] = useState(() => `session-${Date.now()}`);
   const loadRequestIdRef = useRef(0);
   const lastSavedSnapshotRef = useRef<string | null>(null);
   const lastSavedTitleRef = useRef('Whiteboard');
+  const hasAiContentRef = useRef(false);
+  const isDirtyRef = useRef(false);
+
+  const handleRenderAnswer = useCallback(
+    (question: string, answer: string) => {
+      return engine.renderAiAnswer(answer, question);
+    },
+    [engine]
+  );
+
+  const handleAskAiContentChange = useCallback((hasContent: boolean) => {
+    hasAiContentRef.current = hasContent;
+  }, []);
+
+  const handleTitleChange = useCallback((nextTitle: string) => {
+    setWhiteboardTitle(nextTitle);
+    isDirtyRef.current = true;
+    setSaveStatus((prev) => (prev === 'saved' ? 'idle' : prev));
+  }, []);
 
   const checkHasUnsavedChanges = useCallback((): boolean => {
     const currentState = engine.exportJson();
     if (!currentState) {
-      return false;
+      return isDirtyRef.current || hasAiContentRef.current;
     }
     const currentSnapshot = JSON.stringify(currentState);
     if (lastSavedSnapshotRef.current === null) {
       const objects = Array.isArray(currentState.objects)
         ? currentState.objects
         : [];
-      return objects.length > 0 || whiteboardTitle.trim() !== 'Whiteboard';
+      return (
+        objects.length > 0 ||
+        hasAiContentRef.current ||
+        whiteboardTitle.trim() !== 'Whiteboard'
+      );
     }
     return (
+      isDirtyRef.current ||
       currentSnapshot !== lastSavedSnapshotRef.current ||
       whiteboardTitle !== lastSavedTitleRef.current
     );
@@ -460,6 +485,7 @@ export function WhiteboardWorkspace() {
         lastSavedTitleRef.current = created.title;
       }
       lastSavedSnapshotRef.current = JSON.stringify(canvasState);
+      isDirtyRef.current = false;
       setSaveStatus('saved');
       return true;
     } catch {
@@ -475,6 +501,9 @@ export function WhiteboardWorkspace() {
     setWhiteboardTitle('Whiteboard');
     setSaveStatus('idle');
     setLoadedMessages([]);
+    setSessionId(`session-${Date.now()}`);
+    hasAiContentRef.current = false;
+    isDirtyRef.current = false;
     setBackground('plain');
     setIsShapesMenuOpen(false);
     setIsCanvasSettingsOpen(false);
@@ -527,16 +556,18 @@ export function WhiteboardWorkspace() {
         lastSavedSnapshotRef.current = loadedState ? JSON.stringify(loadedState) : null;
         lastSavedTitleRef.current = wb.title;
         setSaveStatus('saved');
-        setLoadedMessages(
-          history.messages
-            .filter((m): m is typeof m & { role: 'user' | 'assistant' } => m.role !== 'system')
-            .map((m) => ({
-              id: m.id,
-              role: m.role,
-              content: m.content,
-              createdAt: new Date(m.createdAt).getTime(),
-            }))
-        );
+        isDirtyRef.current = false;
+        setSessionId(`session-${Date.now()}`);
+        const mappedMessages = history.messages
+          .filter((m): m is typeof m & { role: 'user' | 'assistant' } => m.role !== 'system')
+          .map((m) => ({
+            id: m.id,
+            role: m.role,
+            content: m.content,
+            createdAt: new Date(m.createdAt).getTime(),
+          }));
+        hasAiContentRef.current = mappedMessages.length > 0;
+        setLoadedMessages(mappedMessages);
       } catch {
         setSaveStatus('error');
       }
@@ -546,6 +577,8 @@ export function WhiteboardWorkspace() {
 
   const handlePersistMessage = useCallback(
     (role: 'user' | 'assistant', content: string) => {
+      isDirtyRef.current = true;
+      setSaveStatus((prev) => (prev === 'saved' ? 'idle' : prev));
       if (!activeWhiteboardId) return;
       void saveWhiteboardMessage(activeWhiteboardId, role, content).catch(() => {
         // Non-blocking persistence error
@@ -564,7 +597,7 @@ export function WhiteboardWorkspace() {
         isFullscreen={isFullscreen}
         whiteboardTitle={whiteboardTitle}
         saveStatus={saveStatus}
-        onTitleChange={setWhiteboardTitle}
+        onTitleChange={handleTitleChange}
         onNewWhiteboard={handleNewWhiteboardClick}
         onSave={() => void handleSaveWhiteboard()}
         onOpenMyWork={() => setIsMyWorkOpen(true)}
@@ -619,11 +652,14 @@ export function WhiteboardWorkspace() {
           />
 
           <AskAiAssistant
+            sessionId={sessionId}
             onExecuteActions={handleExecuteAiActions}
             onRenderLessonStep={handleRenderLessonStep}
+            onRenderAnswer={handleRenderAnswer}
             onSetLessonAlignment={handleSetLessonAlignment}
             initialMessages={loadedMessages}
             onPersistMessage={handlePersistMessage}
+            onContentChange={handleAskAiContentChange}
           />
         </main>
       </div>

@@ -97,6 +97,8 @@ Respond naturally in your own voice (do not force every answer into a fixed temp
 const SYSTEM_INSTRUCTION = `You are the AI Agent Orchestrator for a Geometry Whiteboard application.
 Your job is to interpret the user's natural-language instruction, classify it into one of three intents, and return ONLY valid JSON (no markdown fences, no extra text).
 
+Never use image-generation tools for mathematical graphs, coordinate planes, equations, or mathematical charts. Use the mathematical solver and native whiteboard graph-rendering tools. Return structured graph data and explanations.
+
 Intents:
 - "DRAW": Drawing geometry shapes (circle, triangle, rectangle, line, polygon).
 - "EDIT": Editing the canvas (erase, undo, redo, clear_canvas).
@@ -271,8 +273,16 @@ export class AgentOrchestrator {
       };
     }
 
-    // Deterministic math graph solver: runs before LLM when not an explicit canvas edit or realistic drawing.
-    if (!isExplicitCanvasEdit && request.mode !== 'realistic_drawing') {
+    // Deterministic math graph solver: ALWAYS runs before any LLM or image-generation call
+    // when not an explicit canvas edit. In Geometry and Learning modes it handles graphs,
+    // coordinate plotting, simultaneous equations, and bar charts deterministically.
+    const shouldCheckMathGraph =
+      !isExplicitCanvasEdit &&
+      (request.mode === 'geometry' ||
+        request.mode === 'learning' ||
+        request.mode === undefined);
+
+    if (shouldCheckMathGraph) {
       const graphResult = solveMathGraph(instruction);
       if (graphResult.status === 'clarify') {
         return {
@@ -477,12 +487,18 @@ export class AgentOrchestrator {
       { role: 'user', content: context.resolvedInstruction },
     ];
 
+    const baseSystemInstruction =
+      context.executionMode === 'CHAT_LEARNING_MODE'
+        ? CHAT_LEARNING_SYSTEM_INSTRUCTION
+        : SYSTEM_INSTRUCTION;
+    const systemInstruction =
+      request.language === 'ta-IN'
+        ? `${baseSystemInstruction}\n\nResponse Language: Respond clearly in Tamil (தமிழ்) while keeping mathematical equations, variable names, coordinates, and JSON keys in standard form.`
+        : baseSystemInstruction;
+
     const aiResult = await provider.generate({
       modelId,
-      systemInstruction:
-        context.executionMode === 'CHAT_LEARNING_MODE'
-          ? CHAT_LEARNING_SYSTEM_INSTRUCTION
-          : SYSTEM_INSTRUCTION,
+      systemInstruction,
       messages,
       // Never pass drawing tools during CHAT_LEARNING_MODE so educational/informational questions don't auto-draw.
       tools: context.executionMode === 'CHAT_LEARNING_MODE' ? undefined : tools,

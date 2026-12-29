@@ -183,9 +183,34 @@ export type GraphType =
   | 'quadratic'
   | 'points'
   | 'table'
-  | 'multi_equation';
+  | 'line_graph'
+  | 'multi_equation'
+  | 'bar'
+  | 'pie'
+  | 'inequality';
 
-export type GraphSeriesKind = 'line' | 'curve' | 'points';
+export type GraphSeriesKind = 'line' | 'curve' | 'points' | 'bar' | 'pie' | 'inequality';
+
+export interface GraphBarDatum {
+  label: string;
+  value: number;
+  color?: string;
+}
+
+export interface GraphPieSlice {
+  label: string;
+  value: number;
+  percentage: number;
+  angleDeg: number;
+  color?: string;
+}
+
+export interface GraphInequalityConfig {
+  operator: '<' | '<=' | '>' | '>=';
+  slope: number;
+  intercept: number;
+  dashed: boolean;
+}
 
 export interface GraphPoint {
   x: number;
@@ -220,6 +245,10 @@ export interface GraphSpec {
   gridScale: number;
   series: GraphSeries[];
   tablePoints?: GraphPoint[];
+  bars?: GraphBarDatum[];
+  slices?: GraphPieSlice[];
+  inequality?: GraphInequalityConfig;
+  intersections?: GraphPoint[];
 }
 
 export interface DrawGraphAction {
@@ -277,6 +306,7 @@ export interface AgentOrchestrationRequest {
   providerId?: SharedAIProviderId;
   modelId?: string;
   mode?: AskAiMode;
+  language?: 'en-IN' | 'ta-IN';
   history?: AgentConversationMessage[];
 }
 
