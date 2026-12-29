@@ -150,16 +150,31 @@ NEXT_PUBLIC_API_URL=http://localhost:4000
 
 ---
 
+## MCP Integration & Available Tools
+
+The backend exposes whiteboard actions through the **Model Context Protocol (MCP)** (`server/src/mcp/`) and validates all tool calls via Zod schemas (`whiteboardZodSchemas.ts`):
+
+- `draw_circle`, `draw_rectangle`, `draw_triangle`, `draw_polygon`, `draw_line`, `draw_text`
+- `draw_freehand`, `draw_path`, `fill_shape`
+- `draw_image` (for realistic AI-generated illustrations)
+- `erase`, `undo`, `redo`, `clear_canvas`
+
+---
+
+## Deployment Overview
+
+- **Frontend (`client/`)**: Deployable to **Vercel** (Next.js 15). Set `NEXT_PUBLIC_API_URL` to your backend URL.
+- **Backend (`server/`)**: Deployable to **Render** or any Node.js `>= 20` host. Set `CLIENT_ORIGIN`, `DATABASE_URL`, `SESSION_SECRET`, and your AI/image provider keys, and run `npm --workspace=server run db:migrate`.
+
+---
+
 ## Documentation
 
 - [Architecture Overview](docs/architecture.md)
 - [Git Collaboration Workflow](docs/git-workflow.md)
-
-## Security
-
-- Keep API credentials private and never commit `.env` files.
-- Use local development credentials for local testing and never expose production secrets in source code or documentation.
+- [Contributing Guide](CONTRIBUTING.md)
+- [Security Policy](SECURITY.md)
 
 ## License
 
-Add the project's applicable license information here.
+This project is licensed under the **MIT License** — see [LICENSE](LICENSE) for details.
