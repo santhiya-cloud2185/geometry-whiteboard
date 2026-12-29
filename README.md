@@ -1,65 +1,123 @@
 # Geometry Whiteboard
 
-Interactive Geometry Whiteboard Web Application for an online education academy.
+An interactive, AI-powered Geometry Whiteboard designed for online education. It provides students with a digital space to draw geometric figures, explore mathematical concepts, plot graphs, and learn with AI assistance.
 
-## Monorepo Structure
+## Features
+
+### 1. Interactive Whiteboard
+- Draw using a pen and erase content.
+- Create and edit geometric shapes.
+- Select, move, and style objects.
+- Undo and redo actions.
+- Clear the canvas and manage whiteboards.
+- Export whiteboard work.
+
+### 2. Geometry Instruments
+- Compass
+- Ruler
+- Protractor
+- Set square
+- 2D and 3D geometric shapes
+- Manual angle drawing using a specified angle value.
+- Angle measurement and ray drawing.
+
+### 3. AI Learning Assistant
+- AI-powered educational assistance.
+- Geometry explanations and learning support.
+- Realistic drawing and learning modes.
+- AI-assisted mathematical graph plotting.
+- Graphs rendered as editable whiteboard objects.
+
+### 4. Voice Assistance
+- Voice input and text-to-speech support.
+- English and Tamil language options.
+
+### 5. Whiteboard Management
+- Create new whiteboards.
+- Save and open previous work.
+- Manage saved whiteboard sessions.
+
+## Technology Stack
+
+| Layer | Technologies |
+|---|---|
+| Frontend | Next.js, React, TypeScript |
+| Styling | Tailwind CSS |
+| Drawing Engine | Fabric.js |
+| Backend | Node.js, Express.js, TypeScript |
+| Database | PostgreSQL |
+| AI Integration | Google Gemini |
+| Shared Types | TypeScript |
+| Development | npm Workspaces |
+
+## Project Structure
 
 ```text
 geometry-whiteboard/
-├── client/        # Next.js, React, TypeScript, Tailwind CSS frontend
-├── server/        # Node.js, Express.js, TypeScript backend API
-├── shared/        # Shared TypeScript types (@geometry-whiteboard/shared)
+├── client/        # Frontend application
+├── server/        # Backend API and AI services
+├── shared/        # Shared TypeScript types
 ├── docs/          # Project documentation
-├── package.json   # npm workspaces & root scripts
+├── package.json   # npm workspaces and scripts
 └── tsconfig.base.json
 ```
 
 ## Prerequisites
 
-- **Node.js**: `>= 20.0.0` (verified on `v22.20.0`)
-- **npm**: `>= 10.0.0`
+- Node.js >= 20
+- npm >= 10
 
-> **Windows PowerShell note:** If PowerShell execution policy blocks `npm`, use `npm.cmd` (for example `npm.cmd install`) or run commands from Command Prompt / Git Bash.
+For Windows PowerShell, use `npm.cmd` if execution policy blocks npm commands.
 
 ## Installation
 
-Install all workspace dependencies from the repository root:
+Clone the repository:
+
+```bash
+git clone https://github.com/santhiya-cloud2185/geometry-whiteboard.git
+cd geometry-whiteboard
+```
+
+Install dependencies:
 
 ```bash
 npm install
 ```
 
-## Environment Variables
+## Environment Configuration
 
-Optional local environment files can be created from the provided examples:
+Create local environment files using the provided examples:
 
-- `client/.env.local` (see `client/.env.example`):
-  - `NEXT_PUBLIC_API_URL=http://localhost:4000`
-- `server/.env` (see `server/.env.example`):
-  - `PORT=4000`
-  - `CLIENT_ORIGIN=http://localhost:3000`
-  - `NODE_ENV=development`
+- `client/.env.local` from `client/.env.example`
+- `server/.env` from `server/.env.example`
 
-Never commit `.env`, `.env.*`, secrets, `node_modules`, or build outputs.
+Configure the required local development values and API credentials separately.
 
-## Running in Development
+**Important:** Never commit environment files, API keys, passwords, or other secrets.
 
-Start both the frontend (`http://localhost:3000`) and backend (`http://localhost:4000`) concurrently from the root:
+## Running the Application
+
+Start the frontend and backend together:
 
 ```bash
 npm run dev
 ```
 
-Or run each workspace individually:
+Or start them separately:
 
 ```bash
 npm run dev:client
 npm run dev:server
 ```
 
-## Verification & Quality Checks
+Default local URLs:
 
-Run type checking, linting, and production builds across all workspaces:
+- Frontend: http://localhost:3000
+- Backend: http://localhost:4000
+
+## Verification
+
+Run the following commands from the project root:
 
 ```bash
 npm run typecheck
@@ -67,25 +125,32 @@ npm run lint
 npm run build
 ```
 
-Verify the backend health-check endpoint while the server is running:
+Check backend health:
 
 ```bash
 curl http://localhost:4000/api/health
-```
-
-Expected response (`200 OK`):
-
-```json
-{
-  "status": "ok",
-  "service": "geometry-whiteboard-server",
-  "timestamp": "2026-12-15T16:50:00.000Z",
-  "uptimeSeconds": 1,
-  "environment": "development"
-}
 ```
 
 ## Documentation
 
 - [Architecture Overview](docs/architecture.md)
 - [Git Collaboration Workflow](docs/git-workflow.md)
+
+## Development Branch
+
+The project uses Git for version control and collaboration.
+
+The `sushmitha` branch contains the frontend and related feature development work.
+
+Always verify your current branch before committing or pushing changes.
+
+## Security
+
+- Keep API credentials private.
+- Never commit `.env` files.
+- Use local development credentials for local testing.
+- Do not expose production secrets in source code or documentation.
+
+## License
+
+Add the project's applicable license information here.

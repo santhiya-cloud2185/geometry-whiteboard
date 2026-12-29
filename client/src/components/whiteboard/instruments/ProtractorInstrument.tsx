@@ -24,8 +24,8 @@ interface ProtractorInstrumentProps {
 }
 
 const RADIUS_PX = 175;
-const MIN_ROTATION_DEG = 0;
-const MAX_ROTATION_DEG = 360;
+const MIN_ANGLE_DEG = 0;
+const MAX_ANGLE_DEG = 180;
 const OVERLAY_ID = 'protractor-live-ray';
 
 export function ProtractorInstrument({
@@ -40,46 +40,74 @@ export function ProtractorInstrument({
     x: Math.max(220, Math.round((canvasWidth || 800) * 0.45)),
     y: Math.max(220, Math.round((canvasHeight || 600) * 0.58)),
   }));
-  const [baseAngleDeg, setBaseAngleDeg] = useState(0);
-  const [rotationInput, setRotationInput] = useState('0');
-  const [rotationError, setRotationError] = useState<string | null>(null);
   const [measuredDeg, setMeasuredDeg] = useState(45);
+  const [angleInput, setAngleInput] = useState('45');
+  const [angleError, setAngleError] = useState<string | null>(null);
 
-  const syncBaseAngleDeg = (nextDeg: number) => {
-    const normalized = Math.round(normalizeAngleDeg(nextDeg) * 10) / 10;
-    const displayDeg = normalized === 360 ? 0 : normalized;
-    setBaseAngleDeg(displayDeg);
-    setRotationInput(formatMeasurement(displayDeg, 1));
-    setRotationError(null);
+  const baseAngleDeg = 0;
+
+  const handleAngleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setAngleInput(e.target.value);
+    if (angleError !== null) {
+      setAngleError(null);
+    }
   };
 
-  const handleRotationInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const raw = e.target.value;
-    setRotationInput(raw);
-    const parsedDeg = parseBoundedNumber(raw, MIN_ROTATION_DEG, MAX_ROTATION_DEG);
-    if (parsedDeg === null) {
-      setRotationError(`Enter ${MIN_ROTATION_DEG}°–${MAX_ROTATION_DEG}°`);
-      return;
-    }
-    setRotationError(null);
-    setBaseAngleDeg(parsedDeg);
+  const stampAngle = (deg: number) => {
+    const exactDeg = Math.round(deg * 10) / 10;
+    const armRad = degToRad(-exactDeg);
+    const rayLen = RADIUS_PX + 15;
+    const arcRadius = 46;
+    const midAngle = -degToRad(exactDeg / 2);
+
+    engine.addInstrumentAnnotations([
+      {
+        kind: 'line',
+        x1: center.x,
+        y1: center.y,
+        x2: center.x + rayLen,
+        y2: center.y,
+      },
+      {
+        kind: 'line',
+        x1: center.x,
+        y1: center.y,
+        x2: center.x + rayLen * Math.cos(armRad),
+        y2: center.y + rayLen * Math.sin(armRad),
+      },
+      {
+        kind: 'arc',
+        cx: center.x,
+        cy: center.y,
+        radius: arcRadius,
+        startAngleRad: armRad,
+        sweepAngleRad: degToRad(exactDeg),
+      },
+      {
+        kind: 'label',
+        x: center.x + (arcRadius + 22) * Math.cos(midAngle),
+        y: center.y + (arcRadius + 22) * Math.sin(midAngle),
+        text: `${formatMeasurement(exactDeg, 1)}°`,
+      },
+    ]);
   };
 
-  const handleRotationInputBlur = () => {
-    const parsedDeg = parseBoundedNumber(
-      rotationInput,
-      MIN_ROTATION_DEG,
-      MAX_ROTATION_DEG
-    );
-    if (parsedDeg === null) {
-      setRotationInput(formatMeasurement(baseAngleDeg, 1));
-      setRotationError(null);
+  const handleDrawEnteredAngle = () => {
+    const trimmed = angleInput.trim();
+    if (!trimmed) {
+      setAngleError(`Enter ${MIN_ANGLE_DEG}°–${MAX_ANGLE_DEG}°`);
       return;
     }
-    const clampedDeg = Math.round(clamp(parsedDeg, MIN_ROTATION_DEG, MAX_ROTATION_DEG) * 10) / 10;
-    setBaseAngleDeg(clampedDeg);
-    setRotationInput(formatMeasurement(clampedDeg, 1));
-    setRotationError(null);
+    const parsedDeg = parseBoundedNumber(trimmed, MIN_ANGLE_DEG, MAX_ANGLE_DEG);
+    if (parsedDeg === null) {
+      setAngleError(`Enter ${MIN_ANGLE_DEG}°–${MAX_ANGLE_DEG}°`);
+      return;
+    }
+    const exactDeg = Math.round(parsedDeg * 10) / 10;
+    setMeasuredDeg(exactDeg);
+    setAngleInput(formatMeasurement(exactDeg, 1));
+    setAngleError(null);
+    stampAngle(exactDeg);
   };
 
   const svgSize = RADIUS_PX * 2 + 44;
@@ -112,30 +140,6 @@ export function ProtractorInstrument({
     });
   };
 
-  const handleRotateProtractor = (e: React.PointerEvent<Element>) => {
-    const container = containerRef.current;
-    if (!container) {
-      return;
-    }
-
-    startPointerDrag(e, {
-      onMove: (moveEvt) => {
-        const pt = getCanvasLocalPoint(
-          container,
-          moveEvt.clientX,
-          moveEvt.clientY
-        );
-        let nextDeg = radToDeg(
-          Math.atan2(pt.y - center.y, pt.x - center.x)
-        );
-        if (moveEvt.shiftKey) {
-          nextDeg = Math.round(nextDeg / 15) * 15;
-        }
-        syncBaseAngleDeg(nextDeg);
-      },
-    });
-  };
-
   const computeMeasuredDegreeFromPoint = (
     px: number,
     py: number,
@@ -161,9 +165,10 @@ export function ProtractorInstrument({
           moveEvt.clientX,
           moveEvt.clientY
         );
-        setMeasuredDeg(
-          computeMeasuredDegreeFromPoint(pt.x, pt.y, moveEvt.shiftKey)
-        );
+        const nextDeg = computeMeasuredDegreeFromPoint(pt.x, pt.y, moveEvt.shiftKey);
+        setMeasuredDeg(nextDeg);
+        setAngleInput(formatMeasurement(nextDeg, 1));
+        setAngleError(null);
       },
     });
   };
@@ -193,6 +198,8 @@ export function ProtractorInstrument({
           moveEvt.shiftKey
         );
         setMeasuredDeg(nextDeg);
+        setAngleInput(formatMeasurement(nextDeg, 1));
+        setAngleError(null);
         const nextWorldRad = degToRad(baseAngleDeg - nextDeg);
         const dist = clamp(
           Math.hypot(pt.x - center.x, pt.y - center.y),
@@ -231,43 +238,6 @@ export function ProtractorInstrument({
         y1: center.y,
         x2: center.x + rayLen * Math.cos(armWorldRad),
         y2: center.y + rayLen * Math.sin(armWorldRad),
-      },
-    ]);
-  };
-
-  const handleStampFullAngle = () => {
-    const rayLen = RADIUS_PX + 15;
-    const arcRadius = 46;
-    const midAngle = baseRad - degToRad(measuredDeg / 2);
-
-    engine.addInstrumentAnnotations([
-      {
-        kind: 'line',
-        x1: center.x,
-        y1: center.y,
-        x2: center.x + rayLen * Math.cos(baseRad),
-        y2: center.y + rayLen * Math.sin(baseRad),
-      },
-      {
-        kind: 'line',
-        x1: center.x,
-        y1: center.y,
-        x2: center.x + rayLen * Math.cos(armWorldRad),
-        y2: center.y + rayLen * Math.sin(armWorldRad),
-      },
-      {
-        kind: 'arc',
-        cx: center.x,
-        cy: center.y,
-        radius: arcRadius,
-        startAngleRad: armWorldRad,
-        sweepAngleRad: degToRad(measuredDeg),
-      },
-      {
-        kind: 'label',
-        x: center.x + (arcRadius + 22) * Math.cos(midAngle),
-        y: center.y + (arcRadius + 22) * Math.sin(midAngle),
-        text: `${measuredDeg}°`,
       },
     ]);
   };
@@ -435,32 +405,6 @@ export function ProtractorInstrument({
               fill={styleSettings.strokeColor}
             />
           </g>
-
-          {/* Baseline Rotate Handle */}
-          <g
-            data-testid="protractor-rotate-handle"
-            className="pointer-events-auto cursor-grab active:cursor-grabbing"
-            onPointerDown={handleRotateProtractor}
-          >
-            <circle
-              cx={cxLocal + RADIUS_PX + 12}
-              cy={cyLocal}
-              r={11}
-              fill="#ffffff"
-              stroke="#4f46e5"
-              strokeWidth={2}
-            />
-            <text
-              x={cxLocal + RADIUS_PX + 12}
-              y={cyLocal + 3.5}
-              textAnchor="middle"
-              fontSize="11"
-              fontWeight="700"
-              fill="#4f46e5"
-            >
-              ↻
-            </text>
-          </g>
         </svg>
       </div>
 
@@ -468,39 +412,39 @@ export function ProtractorInstrument({
       <div className="pointer-events-auto absolute top-3 left-1/2 flex max-w-[calc(100%-1rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-2xl border border-slate-200/90 bg-white/95 px-3 py-1.5 text-xs shadow-lg backdrop-blur-md">
         <span className="font-semibold text-slate-900">Protractor</span>
         <span className="text-slate-300" aria-hidden="true">|</span>
-        <label className="flex items-center gap-1 text-slate-600" title="Rotate protractor baseline (0°–360°)">
-          <span className="font-medium">Rotate</span>
+        <label className="flex items-center gap-1.5 text-slate-600" title="Enter an angle between 0° and 180° to draw">
+          <span className="font-medium">Enter Angle (°)</span>
           <input
             type="number"
             inputMode="decimal"
-            min={MIN_ROTATION_DEG}
-            max={MAX_ROTATION_DEG}
-            step="1"
-            value={rotationInput}
-            aria-label="Protractor rotation angle in degrees (0 to 360)"
-            aria-invalid={rotationError !== null}
-            onChange={handleRotationInputChange}
-            onBlur={handleRotationInputBlur}
+            min={MIN_ANGLE_DEG}
+            max={MAX_ANGLE_DEG}
+            step="any"
+            value={angleInput}
+            placeholder="0–180"
+            aria-label="Enter Angle (°)"
+            aria-invalid={angleError !== null}
+            onChange={handleAngleInputChange}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
-                e.currentTarget.blur();
+                e.preventDefault();
+                handleDrawEnteredAngle();
               } else if (e.key === 'Escape') {
-                setRotationInput(formatMeasurement(baseAngleDeg, 1));
-                setRotationError(null);
+                setAngleInput(formatMeasurement(measuredDeg, 1));
+                setAngleError(null);
                 e.currentTarget.blur();
               }
             }}
             className={`w-16 rounded-md border bg-white px-1.5 py-0.5 text-right font-semibold tabular-nums text-indigo-700 outline-none focus:ring-2 ${
-              rotationError
+              angleError
                 ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-200'
                 : 'border-slate-300 focus:border-indigo-500 focus:ring-indigo-200'
             }`}
           />
-          <span className="font-semibold text-indigo-700">°</span>
         </label>
-        {rotationError && (
+        {angleError && (
           <span role="alert" className="text-[11px] font-medium text-rose-600">
-            {rotationError}
+            {angleError}
           </span>
         )}
         <span className="text-slate-300" aria-hidden="true">|</span>
@@ -519,17 +463,10 @@ export function ProtractorInstrument({
         </button>
         <button
           type="button"
-          onClick={handleStampFullAngle}
+          onClick={handleDrawEnteredAngle}
           className="rounded-lg bg-indigo-600 px-2.5 py-1 font-medium text-white transition hover:bg-indigo-700"
         >
           Draw Angle
-        </button>
-        <button
-          type="button"
-          onClick={() => syncBaseAngleDeg(0)}
-          className="rounded-md bg-slate-100 px-2 py-0.5 font-medium text-slate-700 hover:bg-slate-200"
-        >
-          0°
         </button>
         <button
           type="button"
