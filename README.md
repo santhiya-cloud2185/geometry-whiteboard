@@ -1,155 +1,164 @@
 # Geometry Whiteboard
 
-An interactive, AI-powered Geometry Whiteboard designed for online education. It provides students with a digital space to draw geometric figures, explore mathematical concepts, plot graphs, and learn with AI assistance.
+An interactive, AI-powered Geometry Whiteboard web application designed for online education. Built with **Next.js**, **Fabric.js**, **Express**, **Model Context Protocol (MCP)**, and **PostgreSQL**, it provides students and teachers with a digital space to draw geometric figures, explore mathematical concepts, generate realistic illustrations, and save persistent work.
+
+---
 
 ## Features
 
 ### 1. Interactive Whiteboard
-- Draw using a pen and erase content.
-- Create and edit geometric shapes.
-- Select, move, and style objects.
-- Undo and redo actions.
-- Clear the canvas and manage whiteboards.
-- Export whiteboard work.
+- Freehand pen/pencil drawing, shapes (circle, rectangle, triangle, polygon, line), and text annotations.
+- Partial and object eraser, undo/redo history, PNG export, and fullscreen mode.
+- Non-overlapping automatic placement (`placeNonOverlappingObjects`) for AI-generated geometry shapes, images, and lesson blocks.
 
 ### 2. Geometry Instruments
-- Compass
-- Ruler
-- Protractor
-- Set square
-- 2D and 3D geometric shapes
-- Manual angle drawing using a specified angle value.
-- Angle measurement and ray drawing.
+- Compass, Ruler, Protractor, and Set Square.
+- 2D and 3D geometric shapes.
+- Manual angle drawing using a specified angle value, angle measurement, and ray drawing.
 
-### 3. AI Learning Assistant
-- AI-powered educational assistance.
-- Geometry explanations and learning support.
-- Realistic drawing and learning modes.
-- AI-assisted mathematical graph plotting.
-- Graphs rendered as editable whiteboard objects.
+### 3. Ask AI Assistant (Three-Mode Architecture)
+- **Geometry Mode**: Deterministic geometry engine + MCP tools (`draw_circle`, `draw_rectangle`, `draw_triangle`, `draw_polygon`, `draw_line`, `draw_text`) preserving exact dimensions and measurements.
+- **Realistic Drawing Mode**: Provider-independent `ImageGenerationRegistry` powered by **Cloudflare Workers AI** (`@cf/black-forest-labs/flux-1-schnell`) with **Google Gemini** (`gemini-2.5-flash-image`) support, inserting clean, selectable `FabricImage` objects via `draw_image`.
+- **Learning Mode**: Conversational explanations via **Google Gemini** or **Groq** rendered directly onto the whiteboard in natural handwriting typography (`Patrick Hand` & `Kalam`).
+- **Contextual Chat Editing**: Natural-language follow-ups (`"Remove it"`, `"Delete the last one"`, `"Give all steps"`, `"Undo"`).
 
 ### 4. Voice Assistance
-- Voice input and text-to-speech support.
-- English and Tamil language options.
+- Browser Web Speech API voice input supporting **English (India)** (`en-IN`) and **Tamil (India)** (`ta-IN`).
 
-### 5. Whiteboard Management
-- Create new whiteboards.
-- Save and open previous work.
-- Manage saved whiteboard sessions.
+### 5. Whiteboard Management & Persistence
+- Session-cookie authentication (`requireAuth`).
+- **Save**, **My Work**, and **+ New Board** backed by PostgreSQL (`whiteboard_work` and `users` tables).
+
+---
 
 ## Technology Stack
 
 | Layer | Technologies |
-|---|---|
-| Frontend | Next.js, React, TypeScript |
-| Styling | Tailwind CSS |
+| :--- | :--- |
+| Frontend | Next.js 15, React, TypeScript, Tailwind CSS |
 | Drawing Engine | Fabric.js |
-| Backend | Node.js, Express.js, TypeScript |
+| Backend | Node.js, Express.js, TypeScript, MCP |
 | Database | PostgreSQL |
-| AI Integration | Google Gemini |
-| Shared Types | TypeScript |
-| Development | npm Workspaces |
+| AI Integration | Google Gemini, Groq, Cloudflare Workers AI (FLUX.1 Schnell) |
+| Shared Types | TypeScript (`@geometry-whiteboard/shared`) |
+| Monorepo | npm Workspaces |
+
+---
 
 ## Project Structure
 
 ```text
 geometry-whiteboard/
-├── client/        # Frontend application
-├── server/        # Backend API and AI services
-├── shared/        # Shared TypeScript types
-├── docs/          # Project documentation
-├── package.json   # npm workspaces and scripts
+├── client/             # Next.js 15 + React + Tailwind + Fabric.js frontend
+├── server/             # Express + MCP server + AI Orchestrator + PostgreSQL store
+├── shared/             # Shared TypeScript types (WhiteboardAction, AskAiMode, etc.)
+├── docs/               # Project documentation
+├── package.json        # npm workspaces and scripts
 └── tsconfig.base.json
 ```
 
+---
+
 ## Prerequisites
 
-- Node.js >= 20
-- npm >= 10
+- **Node.js** `>= 20.0.0`
+- **npm** `>= 10.0.0` (on Windows PowerShell, use `npm.cmd` if execution policy blocks `npm`)
+- **PostgreSQL** database (local or hosted)
 
-For Windows PowerShell, use `npm.cmd` if execution policy blocks npm commands.
-
-## Installation
-
-Clone the repository:
-
-```bash
-git clone https://github.com/santhiya-cloud2185/geometry-whiteboard.git
-cd geometry-whiteboard
-```
-
-Install dependencies:
-
-```bash
-npm install
-```
+---
 
 ## Environment Configuration
 
-Create local environment files using the provided examples:
+Create `server/.env` (from `server/.env.example`) with the required backend variables:
 
-- `client/.env.local` from `client/.env.example`
-- `server/.env` from `server/.env.example`
+```env
+PORT=4000
+CLIENT_ORIGIN=http://localhost:3000
+DATABASE_URL=postgresql://user:password@localhost:5432/geometry_whiteboard
+SESSION_SECRET=your-session-secret
 
-Configure the required local development values and API credentials separately.
+# Conversational AI Providers
+GEMINI_API_KEY=your-gemini-api-key
+GROQ_API_KEY=your-groq-api-key
 
-**Important:** Never commit environment files, API keys, passwords, or other secrets.
-
-## Running the Application
-
-Start the frontend and backend together:
-
-```bash
-npm run dev
+# Image Generation (Cloudflare Workers AI - FLUX.1 Schnell)
+CLOUDFLARE_ACCOUNT_ID=your-cloudflare-account-id
+CLOUDFLARE_API_TOKEN=your-cloudflare-api-token
+# Optional:
+# IMAGE_GENERATION_PROVIDER=cloudflare
+# JSON_BODY_LIMIT=25mb
 ```
 
-Or start them separately:
+Create `client/.env.local` (from `client/.env.example`):
 
-```bash
-npm run dev:client
-npm run dev:server
+```env
+NEXT_PUBLIC_API_URL=http://localhost:4000
 ```
 
-Default local URLs:
+> **Important:** Never commit `.env` files, API keys, passwords, or other secrets.
 
-- Frontend: http://localhost:3000
-- Backend: http://localhost:4000
+---
 
-## Verification
+## Getting Started
 
-Run the following commands from the project root:
+1. **Clone the repository**
 
-```bash
-npm run typecheck
-npm run lint
-npm run build
-```
+   ```bash
+   git clone https://github.com/santhiya-cloud2185/geometry-whiteboard.git
+   cd geometry-whiteboard
+   ```
 
-Check backend health:
+2. **Install dependencies**
 
-```bash
-curl http://localhost:4000/api/health
-```
+   ```bash
+   npm install
+   ```
+
+3. **Build the shared package**
+
+   ```bash
+   npm run build:shared
+   ```
+
+4. **Run PostgreSQL migrations**
+
+   ```bash
+   npm --workspace=server run db:migrate
+   ```
+
+5. **Start development servers**
+
+   ```bash
+   npm run dev
+   ```
+
+   - Frontend: `http://localhost:3000`
+   - Backend: `http://localhost:4000`
+
+---
+
+## Available Scripts
+
+| Command | Description |
+| :--- | :--- |
+| `npm run dev` | Run client and server in development mode |
+| `npm run build` | Build `shared`, `server`, and `client` |
+| `npm run build:shared` | Build `@geometry-whiteboard/shared` |
+| `npm run typecheck` | Run TypeScript typechecking across all workspaces |
+| `npm run lint` | Run ESLint across all workspaces |
+| `npm --workspace=server run db:migrate` | Apply PostgreSQL schema migrations |
+
+---
 
 ## Documentation
 
 - [Architecture Overview](docs/architecture.md)
 - [Git Collaboration Workflow](docs/git-workflow.md)
 
-## Development Branch
-
-The project uses Git for version control and collaboration.
-
-The `sushmitha` branch contains the frontend and related feature development work.
-
-Always verify your current branch before committing or pushing changes.
-
 ## Security
 
-- Keep API credentials private.
-- Never commit `.env` files.
-- Use local development credentials for local testing.
-- Do not expose production secrets in source code or documentation.
+- Keep API credentials private and never commit `.env` files.
+- Use local development credentials for local testing and never expose production secrets in source code or documentation.
 
 ## License
 
