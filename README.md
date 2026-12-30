@@ -29,6 +29,14 @@ An interactive, AI-powered Geometry Whiteboard web application designed for onli
 - Session-cookie authentication (`requireAuth`).
 - **Save**, **My Work**, and **+ New Board** backed by PostgreSQL (`whiteboard_work` and `users` tables).
 
+### 6. AI Settings (Per-User Provider Configuration)
+- Configure AI provider credentials directly from the **Settings** button in the top toolbar:
+  - **Google Gemini**: Conversational explanations, step-by-step geometry help, and optional realistic illustrations.
+  - **Groq**: Fast conversational AI responses for Learning Mode and geometry questions.
+  - **Cloudflare Workers AI**: Realistic drawing generation (`FLUX.1 Schnell`).
+- Credentials are isolated per authenticated user, masked in the UI, and never exposed in API responses, logs, or browser storage.
+- **Note on storage**: User-entered credentials are stored **temporarily in memory** on the backend and reset when the server restarts. Server `.env` variables remain active as fallbacks.
+
 ---
 
 ## Technology Stack
@@ -77,11 +85,11 @@ CLIENT_ORIGIN=http://localhost:3000
 DATABASE_URL=postgresql://user:password@localhost:5432/geometry_whiteboard
 SESSION_SECRET=your-session-secret
 
-# Conversational AI Providers
+# Optional: Conversational AI Providers (can also be configured per-user in Settings)
 GEMINI_API_KEY=your-gemini-api-key
 GROQ_API_KEY=your-groq-api-key
 
-# Image Generation (Cloudflare Workers AI - FLUX.1 Schnell)
+# Optional: Image Generation (Cloudflare Workers AI - FLUX.1 Schnell)
 CLOUDFLARE_ACCOUNT_ID=your-cloudflare-account-id
 CLOUDFLARE_API_TOKEN=your-cloudflare-api-token
 # Optional:

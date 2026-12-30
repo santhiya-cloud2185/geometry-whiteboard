@@ -5,6 +5,7 @@ import type {
   AIProvider,
   AIToolCall,
 } from '../types';
+import { getAiCredential } from '../../services/aiCredentialsStore';
 
 const GROQ_BASE_URL = 'https://api.groq.com/openai/v1';
 const DEFAULT_GROQ_MODEL = 'openai/gpt-oss-120b';
@@ -63,8 +64,7 @@ export class GroqProvider implements AIProvider {
   readonly label = 'Groq';
 
   private getApiKey(): string | undefined {
-    const key = process.env.GROQ_API_KEY?.trim();
-    return key ? key : undefined;
+    return getAiCredential('GROQ_API_KEY');
   }
 
   private getDefaultModelId(): string {

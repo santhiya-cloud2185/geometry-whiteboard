@@ -10,6 +10,7 @@ import { SelectionStyleBar } from '@/components/whiteboard/SelectionStyleBar';
 import { CanvasSettingsPopover } from '@/components/whiteboard/CanvasSettingsPopover';
 import { AskAiAssistant, type ChatMessage } from '@/components/whiteboard/AskAiAssistant';
 import { MyWorkModal } from '@/components/whiteboard/MyWorkModal';
+import { AiSettingsModal } from '@/components/whiteboard/AiSettingsModal';
 import {
   createSavedWhiteboard,
   getSavedWhiteboard,
@@ -416,6 +417,7 @@ export function WhiteboardWorkspace() {
   const [whiteboardTitle, setWhiteboardTitle] = useState('Whiteboard');
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
   const [isMyWorkOpen, setIsMyWorkOpen] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isNewDialogOpen, setIsNewDialogOpen] = useState(false);
   const [loadedMessages, setLoadedMessages] = useState<ChatMessage[] | undefined>(undefined);
   const [sessionId, setSessionId] = useState(() => `session-${Date.now()}`);
@@ -601,6 +603,7 @@ export function WhiteboardWorkspace() {
         onNewWhiteboard={handleNewWhiteboardClick}
         onSave={() => void handleSaveWhiteboard()}
         onOpenMyWork={() => setIsMyWorkOpen(true)}
+        onOpenSettings={() => setIsSettingsOpen(true)}
         onUndo={handleUndo}
         onRedo={handleRedo}
         onExport={handleExport}
@@ -669,6 +672,11 @@ export function WhiteboardWorkspace() {
         activeWhiteboardId={activeWhiteboardId}
         onClose={() => setIsMyWorkOpen(false)}
         onOpenWhiteboard={(id) => void handleOpenWhiteboard(id)}
+      />
+
+      <AiSettingsModal
+        isOpen={isSettingsOpen}
+        onClose={() => setIsSettingsOpen(false)}
       />
 
       <NewWhiteboardDialog

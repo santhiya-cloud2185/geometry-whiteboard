@@ -1,4 +1,5 @@
 import type { AIGenerateInput, AIGenerateResult, AIModelInfo, AIProvider } from '../types';
+import { getAiCredential } from '../../services/aiCredentialsStore';
 
 const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
 
@@ -12,8 +13,7 @@ export class GeminiProvider implements AIProvider {
   readonly label = 'Google Gemini';
 
   private getApiKey(): string | undefined {
-    const key = process.env.GEMINI_API_KEY?.trim();
-    return key ? key : undefined;
+    return getAiCredential('GEMINI_API_KEY');
   }
 
   private getModelId(): string {

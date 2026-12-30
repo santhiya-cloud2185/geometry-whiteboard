@@ -22,6 +22,7 @@ interface TopToolbarProps {
   onNewWhiteboard: () => void;
   onSave: () => void;
   onOpenMyWork: () => void;
+  onOpenSettings: () => void;
   onUndo: () => void;
   onRedo: () => void;
   onExport: () => void;
@@ -37,6 +38,7 @@ export function TopToolbar({
   onNewWhiteboard,
   onSave,
   onOpenMyWork,
+  onOpenSettings,
   onUndo,
   onRedo,
   onExport,
@@ -158,6 +160,16 @@ export function TopToolbar({
         >
           <DownloadIcon className="h-4 w-4" />
           <span className="hidden sm:inline">Export</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenSettings}
+          title="AI Provider Settings"
+          aria-label="AI Provider Settings"
+          className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50 hover:text-slate-900 sm:px-3"
+        >
+          <span>Settings</span>
         </button>
 
         <button

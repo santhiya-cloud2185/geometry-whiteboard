@@ -4,6 +4,7 @@ import type {
   ImageGenerationResult,
 } from '../types';
 import { buildStyledImagePrompt } from './geminiImageProvider';
+import { getAiCredential } from '../../../services/aiCredentialsStore';
 
 const DEFAULT_CLOUDFLARE_IMAGE_MODEL = '@cf/black-forest-labs/flux-1-schnell';
 const REQUEST_TIMEOUT_MS = 45_000;
@@ -24,13 +25,11 @@ export class CloudflareImageProvider implements ImageGenerationProvider {
   readonly label = 'Cloudflare Workers AI';
 
   private getAccountId(): string | undefined {
-    const id = process.env.CLOUDFLARE_ACCOUNT_ID?.trim();
-    return id ? id : undefined;
+    return getAiCredential('CLOUDFLARE_ACCOUNT_ID');
   }
 
   private getApiToken(): string | undefined {
-    const token = process.env.CLOUDFLARE_API_TOKEN?.trim();
-    return token ? token : undefined;
+    return getAiCredential('CLOUDFLARE_API_TOKEN');
   }
 
   getDefaultModelId(): string {

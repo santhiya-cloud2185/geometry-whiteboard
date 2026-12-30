@@ -4,6 +4,7 @@ import type {
   ImageGenerationRequest,
   ImageGenerationResult,
 } from '../types';
+import { getAiCredential } from '../../../services/aiCredentialsStore';
 
 const DEFAULT_GEMINI_IMAGE_MODEL = 'gemini-2.5-flash-image';
 
@@ -37,8 +38,7 @@ export class GeminiImageProvider implements ImageGenerationProvider {
   readonly label = 'Google Gemini Image Generation';
 
   private getApiKey(): string | undefined {
-    const key = process.env.GEMINI_API_KEY?.trim();
-    return key ? key : undefined;
+    return getAiCredential('GEMINI_API_KEY');
   }
 
   getDefaultModelId(): string {

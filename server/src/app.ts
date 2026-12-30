@@ -5,6 +5,7 @@ import type { ApiErrorResponse, HealthCheckResponse } from '@geometry-whiteboard
 import { createAgentRouter } from './routes/agent';
 import { createAuthRouter } from './routes/auth';
 import { createModelsRouter } from './routes/models';
+import { createSettingsRouter } from './routes/settings';
 import { createWhiteboardsRouter } from './routes/whiteboards';
 
 /**
@@ -28,6 +29,7 @@ export function createApp() {
   app.use('/api/models', createModelsRouter());
   app.use('/api/whiteboards', createWhiteboardsRouter());
   app.use('/api/agent', createAgentRouter());
+  app.use('/api/settings', createSettingsRouter());
 
   app.get('/api/health', (_req: Request, res: Response<HealthCheckResponse>) => {
     res.status(200).json({

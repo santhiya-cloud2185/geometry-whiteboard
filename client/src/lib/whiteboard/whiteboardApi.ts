@@ -108,3 +108,53 @@ export async function getWhiteboardMessages(
     `/api/whiteboards/${encodeURIComponent(whiteboardId)}/messages`
   );
 }
+
+export type AiSettingsProviderId = 'gemini' | 'groq' | 'cloudflare';
+
+export interface AiCredentialFieldStatus {
+  key: string;
+  label: string;
+  placeholder: string;
+  configured: boolean;
+  isSecret: boolean;
+}
+
+export interface AiProviderSettingsStatus {
+  id: AiSettingsProviderId;
+  name: string;
+  description: string;
+  configured: boolean;
+  source: 'settings' | 'env' | 'none';
+  fields: AiCredentialFieldStatus[];
+}
+
+export async function getAiProviderSettings(): Promise<AiProviderSettingsStatus[]> {
+  const data = await apiFetch<{ providers: AiProviderSettingsStatus[] }>('/api/settings/ai');
+  return data.providers;
+}
+
+export async function saveAiProviderSettings(
+  providerId: AiSettingsProviderId,
+  values: Record<string, string>
+): Promise<AiProviderSettingsStatus> {
+  const data = await apiFetch<{ provider: AiProviderSettingsStatus }>(
+    `/api/settings/ai/${encodeURIComponent(providerId)}`,
+    {
+      method: 'PUT',
+      body: JSON.stringify({ values }),
+    }
+  );
+  return data.provider;
+}
+
+export async function removeAiProviderSettings(
+  providerId: AiSettingsProviderId
+): Promise<AiProviderSettingsStatus> {
+  const data = await apiFetch<{ provider: AiProviderSettingsStatus }>(
+    `/api/settings/ai/${encodeURIComponent(providerId)}`,
+    {
+      method: 'DELETE',
+    }
+  );
+  return data.provider;
+}

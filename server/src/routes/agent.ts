@@ -9,6 +9,7 @@ import {
   type AgentOrchestrator,
 } from '../ai/agentOrchestrator';
 import { requireAuth } from '../middleware/requireAuth';
+import { runWithAiUserCredentials } from '../services/aiCredentialsStore';
 
 /**
  * Creates the Express router for AI agent orchestration endpoints.
@@ -37,12 +38,15 @@ export function createAgentRouter(
       }
 
       try {
-        const result = await orchestrator.interpret({
-          instruction,
-          providerId,
-          modelId,
-          history: Array.isArray(history) ? history : undefined,
-        });
+        const userId = (req as Request & { user?: { id?: string } }).user?.id;
+        const runInterpret = () =>
+          orchestrator.interpret({
+            instruction,
+            providerId,
+            modelId,
+            history: Array.isArray(history) ? history : undefined,
+          });
+        const result = userId ? await runWithAiUserCredentials(userId, runInterpret) : await runInterpret();
         res.status(200).json(result);
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Agent orchestration failed.';
